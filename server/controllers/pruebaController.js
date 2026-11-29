@@ -1,5 +1,7 @@
 import pool from '../db/db.js';
 
+// GET /api/prueba (protegida). Ruta de diagnóstico del Sprint 0: confirma que el backend lee la base
+// de datos y que el middleware de token funciona. Devuelve cuántos usuarios hay registrados.
 export const probarBaseDeDatos = async (req, res) => {
   try {
     // Hacemos una consulta simple para ver si la tabla 'usuarios' existe

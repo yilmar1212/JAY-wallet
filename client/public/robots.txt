@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /login
+Allow: /registro
+Disallow: /deudores
+Disallow: /historial
+Disallow: /estadistica
+Disallow: /proveedor
+
+Sitemap: https://jay-wallet.vercel.app/sitemap.xml

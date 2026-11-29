@@ -1,0 +1,20 @@
+# Despliegue del backend en Render (plan gratuito).
+# En Render: New > Blueprint > conectar el repositorio. Las variables marcadas sync: false se escriben a mano.
+services:
+  - type: web
+    name: jay-wallet-api
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLIENT_URL
+        sync: false

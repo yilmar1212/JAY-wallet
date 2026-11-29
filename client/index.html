@@ -1,12 +1,67 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>client</title>
+    <title>JAY-wallet · Control de préstamos personales</title>
+
+    <!-- SEO -->
+    <meta name="description" content="JAY-wallet es una aplicación web gratuita para prestamistas: registra deudores, préstamos y abonos, calcula el saldo pendiente y te avisa cuando un préstamo está por vencer." />
+    <meta name="keywords" content="control de préstamos, prestamista, deudores, abonos, cobros, finanzas personales, Colombia" />
+    <meta name="author" content="Equipo JAY-wallet · Universidad del Valle, sede Tuluá" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://jay-wallet.vercel.app/" />
+
+    <!-- Vista previa al compartir el enlace (WhatsApp, Facebook, LinkedIn) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="es_CO" />
+    <meta property="og:site_name" content="JAY-wallet" />
+    <meta property="og:title" content="JAY-wallet · Control de préstamos personales" />
+    <meta property="og:description" content="Registra a quién le prestaste, cuánto te deben y cuándo vence cada préstamo." />
+    <meta property="og:url" content="https://jay-wallet.vercel.app/" />
+    <meta property="og:image" content="https://jay-wallet.vercel.app/icono-512.png" />
+    <meta name="twitter:card" content="summary" />
+
+    <!-- Datos estructurados para buscadores (schema.org) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "JAY-wallet",
+        "url": "https://jay-wallet.vercel.app/",
+        "applicationCategory": "FinanceApplication",
+        "operatingSystem": "Web, Android, iOS, Windows, macOS",
+        "inLanguage": ["es", "en"],
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "COP" },
+        "description": "Aplicación web para prestamistas: deudores, préstamos, abonos y avisos de vencimiento."
+      }
+    </script>
+
+    <!-- Íconos y app instalable (PWA) -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#0F766E" />
+
+    <!-- Rendimiento: conexión anticipada a Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet" />
+    <script>
+      // Aplica el tema guardado antes de pintar, para que no parpadee en blanco
+      try {
+        var t = localStorage.getItem('tema_jaywallet') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro');
+        document.documentElement.dataset.tema = t;
+      } catch (e) {}
+      // Idioma guardado (es / en) antes de pintar
+      try {
+        var i = localStorage.getItem('idioma_jaywallet');
+        if (i) document.documentElement.lang = i;
+      } catch (e) {}
+    </script>
   </head>
   <body>
+    <noscript>JAY-wallet necesita JavaScript activado para funcionar.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

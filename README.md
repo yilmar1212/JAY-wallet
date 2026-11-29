@@ -6,7 +6,7 @@ Proyecto Integrador I · Ingeniería de Sistemas · Universidad del Valle. Lo de
 
 ## Estado actual
 
-El registro e inicio de sesión ya funcionan de punta a punta: un usuario puede crear su cuenta, entrar, ver el dashboard y cerrar sesión, y el backend rechaza las peticiones sin token válido. Lo que sigue es el CRUD de deudores, que es la base de todo lo demás (préstamos, abonos y estadísticas cuelgan de ahí).
+El MVP está completo: registro e inicio de sesión, deudores, préstamos, abonos, pantalla principal, estadística, historial y proveedores. También están la API externa de tasas de cambio, los avisos de vencimiento, el cambio de idioma (español/inglés), el SEO, las pruebas automatizadas de las reglas de negocio, la integración continua con GitHub Actions y el Dockerfile del backend. Falta desplegar en Render y Vercel.
 
 El detalle por sprint está al final, en la sección [Avance](#avance).
 
@@ -111,6 +111,9 @@ Si todo salió bien, el backend imprime que quedó escuchando y que conectó con
 | `PORT` | Puerto del servidor. Por defecto `3000` |
 | `DATABASE_URL` | Cadena de conexión de Neon. Es una credencial: no se sube a GitHub ni se pega en chats |
 | `JWT_SECRET` | Clave con la que se firman los tokens. Debe ser larga y aleatoria |
+| `CLIENT_URL` | Solo en producción: URL del frontend desplegado. El backend solo acepta peticiones de ahí (CORS) |
+
+En el frontend, `VITE_API_URL` indica la URL del backend desplegado (por defecto `http://localhost:3000`).
 
 Una forma de generar el `JWT_SECRET`:
 
@@ -149,7 +152,7 @@ Algunas decisiones del diseño:
 - El codeudor es otro registro de `deudores`.
 - Los deudores, préstamos y proveedores llevan `usuario_id`, y cada consulta filtra por el usuario autenticado para que nadie vea datos ajenos.
 
-Falta definir si la tasa de interés es mensual o anual, y si el interés es simple o compuesto.
+La tasa de interés se toma como mensual (así lo indica `schema.sql`). El saldo pendiente es solo capital: los intereses se muestran pero todavía no se suman al saldo. Falta definir si el interés es simple o compuesto.
 
 ## API
 
@@ -161,13 +164,66 @@ Lo que existe hoy y lo que viene. Las rutas pendientes son una propuesta y puede
 | `POST /api/auth/registro` | Crea un usuario | Hecho |
 | `POST /api/auth/login` | Inicia sesión y devuelve el token | Hecho |
 | `GET /api/prueba` | Ruta protegida para probar el middleware (se quitará) | Hecho |
-| `GET` y `POST /api/deudores` | Listar y crear deudores | En curso |
-| `GET`, `PUT` y `DELETE /api/deudores/:id` | Ver, editar y borrar un deudor | En curso |
-| `GET` y `POST /api/prestamos` | Listar y crear préstamos | Pendiente |
-| `GET /api/prestamos/:id` | Detalle con saldo y abonos | Pendiente |
-| `POST /api/prestamos/:id/abonos` | Registrar un abono | Pendiente |
-| `GET /api/estadisticas` | Totales prestado y por cobrar | Pendiente |
-| `GET` y `POST /api/proveedores` | Proveedores | Pendiente |
+| `GET /api/deudores` | Listar deudores con su estado (por vencer, en mora, pagado, sin préstamo) y saldo | Hecho |
+| `POST /api/deudores` | Crear un deudor; si trae `prestamo`, crea también el préstamo en la misma transacción | Hecho |
+| `GET /api/deudores/:id` | Deudor con sus préstamos (saldo, codeudor) y abonos | Hecho |
+| `PUT` y `DELETE /api/deudores/:id` | Editar y borrar un deudor (no se borra si tiene préstamos) | Hecho |
+| `POST /api/prestamos` | Registrar otro préstamo a un deudor existente | Hecho |
+| `POST /api/prestamos/:id/abonos` | Registrar un abono; si el saldo llega a 0 el préstamo pasa a `pagado` | Hecho |
+| `GET /api/estadisticas` | Me deben, capital, disponible y préstamos por estado | Hecho |
+| `GET /api/historial?mes=AAAA-MM` | Préstamos, abonos y vencimientos del mes | Hecho |
+| `GET`, `POST` y `DELETE /api/proveedores` | Fuentes de capital (el disponible = capital − lo que me deben) | Hecho |
+| `GET /api/tasas` | Tasa de cambio del día (1 USD y 1 EUR en pesos), desde la API externa ExchangeRate-API | Hecho |
+
+## Funciones transversales
+
+| Requisito | Cómo se cumple |
+|---|---|
+| API externa | `GET /api/tasas` consulta [ExchangeRate-API](https://www.exchangerate-api.com) (gratis, sin clave). Guarda el dato una hora en memoria; si la API se cae devuelve el último dato marcado como desactualizado, y si no hay ninguno responde 503 y la pantalla Principal muestra un aviso sin romperse. Se eligió esta API porque la del Banco Central Europeo no publica el peso colombiano |
+| Notificaciones push | Service worker (`client/public/sw.js`) + API de Notificaciones. Al activar los avisos en la pantalla Principal, la app notifica una vez al día los préstamos en mora o que vencen en los próximos 3 días; al tocar el aviso abre el deudor. El service worker ya atiende eventos `push` para enviar avisos desde un servidor (Web Push) |
+| Idiomas | Español e inglés con el botón ES/EN del encabezado (`client/src/i18n`). Cambia también el formato de fechas y moneda (`es-CO` / `en-US`). Si no se elige, usa el idioma del navegador |
+| SEO | Título y descripción, Open Graph, datos estructurados schema.org, `robots.txt`, `sitemap.xml` y URL canónica en `client/index.html` y `client/public` |
+| App instalable | `manifest.webmanifest` con íconos: se puede instalar en el celular desde el navegador |
+| Rendimiento | Cada pantalla privada se descarga solo cuando se abre (`React.lazy`), caché larga para los archivos compilados (`vercel.json`), sin imágenes pesadas |
+| Seguridad | Contraseñas con bcrypt, JWT con vencimiento, SQL con parámetros, cabeceras seguras con `helmet`, CORS limitado al frontend y máximo 20 intentos de login cada 15 minutos por IP |
+
+## Pruebas automatizadas
+
+Están en `server/tests` y usan Jest y Supertest. La base de datos y la API externa se reemplazan por versiones falsas, así que las pruebas no necesitan internet ni tocan datos reales.
+
+```bash
+cd server
+npm test
+```
+
+| Archivo | Qué prueba |
+|---|---|
+| `prestamo.test.js` | Regla 2: vencimiento anterior al inicio → 400; mismo día → 400; posterior → 201. También montos inválidos y peticiones sin token o con token falso (401) |
+| `abono.test.js` | Regla 1: abono de $80.000 con saldo de $70.000 → 400; abono exacto → 201 y el préstamo queda `pagado`; abonos a préstamos pagados o con fecha anterior → 400 |
+| `tasas.test.js` | API externa: respuesta correcta, caída sin datos (503) y caída con dato anterior |
+| `validaciones.test.js` | Validaciones de dinero, tasas, fechas e ids |
+
+## Integración y despliegue continuos
+
+`.github/workflows/ci.yml` corre en cada push a `main` y en cada Pull Request: pruebas del backend, lint y build del frontend, y construcción de la imagen Docker. Para que GitHub bloquee el merge cuando algo falle, en *Settings → Branches* se agrega una regla para `main` con *Require status checks to pass*.
+
+**Docker (backend)**
+
+```bash
+cd server
+docker build -t jay-wallet-api .
+docker run -p 3000:3000 --env-file .env jay-wallet-api
+```
+
+**Despliegue**
+
+| Parte | Dónde | Cómo |
+|---|---|---|
+| Backend | Render | *New → Blueprint* con el repositorio (usa `render.yaml`). Variables: `DATABASE_URL` y `CLIENT_URL` |
+| Frontend | Vercel | Importar el repositorio con *Root Directory* `client`. Variable: `VITE_API_URL` con la URL de Render |
+| Base de datos | Neon | Ya está creada |
+
+Después de desplegar hay que cambiar `jay-wallet.vercel.app` por la URL real en `client/index.html`, `client/public/robots.txt` y `client/public/sitemap.xml`.
 
 ## Cómo trabajamos
 
@@ -213,25 +269,30 @@ El repositorio es público, así que cualquiera puede ver el código y todo el h
 - [x] Estructura `client/` y `server/`
 - [x] Servidor Express con `/api/health`
 - [x] Conexión a Neon con variables de entorno
-- [ ] Subir el esquema SQL al repositorio
+- [x] Subir el esquema SQL al repositorio
 
 **Sprint 1: acceso y deudores**
 - [x] Registro de usuarios con contraseña cifrada
 - [x] Login con JWT
 - [x] Middleware de autenticación
 - [x] Pantallas de login, registro y dashboard con rutas protegidas
-- [ ] CRUD de deudores (backend y pantallas)
+- [x] CRUD de deudores (backend y pantallas)
 
 **Sprint 2: préstamos y abonos**
-- [ ] Préstamos, abonos y cálculo del saldo
-- [ ] Búsqueda y filtros
+- [x] Préstamos, abonos y cálculo del saldo
+- [x] Búsqueda y filtros
 
 **Sprint 3: panorama general** (aquí termina el MVP)
-- [ ] Pantalla principal, estadística e historial
+- [x] Pantalla principal, estadística e historial
 
 **Sprint 4: cierre**
-- [ ] Proveedores y soportes
-- [ ] Validaciones, datos de prueba y sustentación
+- [x] Proveedores
+- [x] API externa de tasas de cambio
+- [x] Notificaciones de vencimiento, idiomas (es/en), SEO y app instalable
+- [x] Pruebas automatizadas de las reglas de negocio, CI con GitHub Actions y Docker
+- [ ] Soportes del préstamo
+- [ ] Despliegue en Render y Vercel
+- [ ] Datos de prueba y sustentación
 
 ## Equipo
 
