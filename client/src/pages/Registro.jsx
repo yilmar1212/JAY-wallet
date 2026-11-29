@@ -1,99 +1,92 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import Icono from '../components/Icono';
+import { Campo, BotonVerClave } from '../components/Comunes';
+import AuthLayout from '../components/AuthLayout';
+import { API_URL } from '../api';
+import { enfocarPrimerError } from '../utils/formato';
+import { useT } from '../i18n';
 
+// Formato básico de correo: algo@algo.algo
+const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Crear cuenta de prestamista
 function Registro() {
-  // 1. Estados para guardar lo que el usuario escribe
-  const [nombre, setNombre] = useState('');
-  const [correo, setCorreo] = useState('');
-  const [contrasena, setContrasena] = useState('');
-  const [mensaje, setMensaje] = useState(''); // Para mostrar errores o éxito
-  const [cargando, setCargando] = useState(false);
-
-  // Hook para redirigir al usuario a otra página
   const navigate = useNavigate();
+  const formRef = useRef(null);
+  const errorRef = useRef(null);
+  const [valores, setValores] = useState({ nombre: '', correo: '', contrasena: '' });
+  const [verClave, setVerClave] = useState(false);
+  const [errores, setErrores] = useState({});
+  const [mensaje, setMensaje] = useState('');
+  const [cargando, setCargando] = useState(false);
+  const t = useT();
 
-  // 2. Función que se ejecuta al enviar el formulario
+  useEffect(() => { document.title = `${t('registro.pestana')} · JAY-wallet`; }, [t]);
+  useEffect(() => { if (mensaje) errorRef.current?.focus(); }, [mensaje]);
+
+  // Actualiza el campo que cambió y borra su error
+  const cambiar = (e) => {
+    setValores((v) => ({ ...v, [e.target.name]: e.target.value }));
+    setErrores((er) => ({ ...er, [e.target.name]: '' }));
+  };
+
+  // Valida, crea la cuenta en el backend y, si sale bien, lleva al login con un aviso
   const manejarRegistro = async (e) => {
-    e.preventDefault(); // Evita que la página se recargue
+    e.preventDefault();
     setMensaje('');
-    setCargando(true);
+    const er = {};
+    if (!valores.nombre.trim()) er.nombre = t('registro.faltaNombre');
+    if (!CORREO.test(valores.correo.trim())) er.correo = t('registro.correoInvalido');
+    if (valores.contrasena.length < 8) er.contrasena = t('registro.claveCorta');
+    setErrores(er);
+    if (enfocarPrimerError(formRef.current, er)) return;
 
+    setCargando(true);
     try {
-      // Hacemos la petición POST a nuestro backend
-      const respuesta = await fetch('http://localhost:3000/api/auth/registro', {
+      // POST /api/auth/registro
+      const respuesta = await fetch(`${API_URL}/api/auth/registro`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nombre, correo, contrasena })
+        body: JSON.stringify({ nombre: valores.nombre.trim(), correo: valores.correo.trim(), contrasena: valores.contrasena }),
       });
-
       const datos = await respuesta.json();
-
       if (datos.ok) {
-        // Si todo sale bien, mostramos mensaje y redirigimos al login
-        setMensaje('¡Registro exitoso! Redirigiendo al login...');
-        setTimeout(() => navigate('/login'), 2000); 
+        navigate('/login', { state: { aviso: t('registro.exito') } });
       } else {
-        // Si hay error (ej. correo ya registrado)
         setMensaje(datos.mensaje);
       }
-    } catch (error) {
-      setMensaje('Error de conexión con el servidor');
+    } catch {
+      setMensaje(t('comun.sinConexion'));
     } finally {
       setCargando(false);
     }
   };
 
   return (
-    <div style={{ maxWidth: '400px', margin: '0 auto', textAlign: 'left' }}>
-      <h2>Crear Cuenta</h2>
-      
-      {/* Mensaje de alerta */}
-      {mensaje && <p style={{ color: mensaje.includes('exitoso') ? 'green' : 'red' }}>{mensaje}</p>}
-
-      <form onSubmit={manejarRegistro} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
-        <div>
-          <label>Nombre completo:</label>
-          <input 
-            type="text" 
-            value={nombre} 
-            onChange={(e) => setNombre(e.target.value)} 
-            required 
-            style={{ width: '100%', padding: '8px' }}
-          />
+    <AuthLayout>
+      <h1>{t('registro.titulo')}</h1>
+      <p className="auth-bajada">{t('registro.bajada')}</p>
+      {mensaje && (
+        <p className="error-general" role="alert" tabIndex={-1} ref={errorRef}>
+          <Icono nombre="alerta" /> {mensaje}
+        </p>
+      )}
+      <form ref={formRef} onSubmit={manejarRegistro} className="formulario" noValidate>
+        <Campo etiqueta={t('registro.nombre')} name="nombre" autoComplete="name" value={valores.nombre} onChange={cambiar} error={errores.nombre} required />
+        <Campo etiqueta={t('registro.correo')} name="correo" type="email" autoComplete="email" value={valores.correo} onChange={cambiar}
+          error={errores.correo} placeholder="tu.correo@ejemplo.com" required />
+        <Campo className="campo-clave" etiqueta={t('registro.contrasena')} name="contrasena" type={verClave ? 'text' : 'password'} autoComplete="new-password"
+            value={valores.contrasena} onChange={cambiar} error={errores.contrasena} ayuda={t('registro.ayudaClave')} required
+          accion={<BotonVerClave visible={verClave} onCambiar={() => setVerClave((v) => !v)} />} />
+        <div className="auth-acciones">
+          <button type="submit" className="btn btn-primario" disabled={cargando}>
+            {cargando ? t('registro.creando') : t('registro.crear')}
+          </button>
+          <Link to="/login" className="btn btn-secundario">{t('registro.yaTengo')}</Link>
         </div>
-
-        <div>
-          <label>Correo electrónico:</label>
-          <input 
-            type="email" 
-            value={correo} 
-            onChange={(e) => setCorreo(e.target.value)} 
-            required 
-            style={{ width: '100%', padding: '8px' }}
-          />
-        </div>
-
-        <div>
-          <label>Contraseña:</label>
-          <input 
-            type="password" 
-            value={contrasena} 
-            onChange={(e) => setContrasena(e.target.value)} 
-            required 
-            minLength="6"
-            style={{ width: '100%', padding: '8px' }}
-          />
-        </div>
-
-        <button 
-          type="submit" 
-          disabled={cargando}
-          style={{ padding: '10px', backgroundColor: '#007bff', color: 'white', border: 'none', cursor: 'pointer' }}
-        >
-          {cargando ? 'Registrando...' : 'Registrarse'}
-        </button>
       </form>
-    </div>
+    </AuthLayout>
   );
 }
 

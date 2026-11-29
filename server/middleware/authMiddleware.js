@@ -1,5 +1,7 @@
 import jwt from 'jsonwebtoken';
 
+// Middleware que protege las rutas privadas. Si el token falta, está mal formado, es falso o venció,
+// responde 401 y la petición no llega al controlador.
 export const verificarToken = (req, res, next) => {
   // 1. El token suele venir en los "Headers" de la petición (Authorization: Bearer <token>)
   const authHeader = req.header('Authorization');
@@ -24,6 +26,7 @@ export const verificarToken = (req, res, next) => {
     
     // 5. ¡Dale paso al siguiente! (al controlador)
     next(); 
+  // jwt.verify lanza un error si la firma no coincide o si el token ya venció
   } catch (error) {
     res.status(401).json({ ok: false, mensaje: 'Token inválido o vencido.' });
   }
