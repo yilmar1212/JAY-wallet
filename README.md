@@ -112,6 +112,12 @@ Si todo salió bien, el backend imprime que quedó escuchando y que conectó con
 | `DATABASE_URL` | Cadena de conexión de Neon. Es una credencial: no se sube a GitHub ni se pega en chats |
 | `JWT_SECRET` | Clave con la que se firman los tokens. Debe ser larga y aleatoria |
 | `CLIENT_URL` | Solo en producción: URL del frontend desplegado. El backend solo acepta peticiones de ahí (CORS) |
+| `BREVO_API_KEY` | Clave de la API de Brevo para enviar el correo de recuperación por HTTPS. Si existe, se usa en lugar de SMTP |
+| `CORREO_REMITENTE` | Correo que aparece como remitente. Debe estar verificado en Brevo |
+| `CORREO_REMITENTE_NOMBRE` | Nombre del remitente. Por defecto `JAY-wallet` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Envío por SMTP (por ejemplo Gmail con contraseña de aplicación). Sirve en local; Render gratis bloquea los puertos SMTP |
+
+Si no hay Brevo ni SMTP configurado, en local el enlace de recuperación se imprime en la consola del backend.
 
 En el frontend, `VITE_API_URL` indica la URL del backend desplegado (por defecto `http://localhost:3000`).
 
@@ -219,7 +225,7 @@ docker run -p 3000:3000 --env-file .env jay-wallet-api
 
 | Parte | Dónde | Cómo |
 |---|---|---|
-| Backend | Render | *New → Blueprint* con el repositorio (usa `render.yaml`). Variables: `DATABASE_URL` y `CLIENT_URL` |
+| Backend | Render | *New → Blueprint* con el repositorio (usa `render.yaml`). Variables: `DATABASE_URL`, `JWT_SECRET`, `CLIENT_URL`, `BREVO_API_KEY` y `CORREO_REMITENTE` |
 | Frontend | Vercel | Importar el repositorio con *Root Directory* `client`. Variable: `VITE_API_URL` con la URL de Render |
 | Base de datos | Neon | Ya está creada |
 

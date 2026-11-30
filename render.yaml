@@ -18,3 +18,8 @@ services:
         generateValue: true
       - key: CLIENT_URL
         sync: false
+      # Correo de recuperación por la API HTTPS de Brevo (Render gratis bloquea los puertos SMTP)
+      - key: BREVO_API_KEY
+        sync: false
+      - key: CORREO_REMITENTE
+        sync: false
