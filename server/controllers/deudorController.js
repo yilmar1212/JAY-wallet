@@ -29,7 +29,7 @@ function errorDeudor(res, error, mensajeGenerico) {
 }
 
 // Resumen de préstamos por deudor. El estado se calcula al consultar (no se guarda):
-//   en_mora      -> tiene algún préstamo activo con la fecha de vencimiento pasada
+//   en_mora      -> tiene algún préstamo activo con una cuota vencida sin pagar
 //   por_vencer   -> tiene préstamos activos, ninguno vencido
 //   pagado       -> tuvo préstamos y ya no tiene ninguno activo
 //   sin_prestamo -> todavía no tiene préstamos
@@ -54,7 +54,7 @@ const SQL_DEUDORES = `
       COUNT(*)::int                                                      AS prestamos_total,
       SUM(p.saldo_pendiente) FILTER (WHERE p.estado = 'activo')          AS saldo_pendiente,
       COALESCE(BOOL_OR(p.vencido), false)                                AS en_mora,
-      to_char(MIN(p.fecha_vencimiento) FILTER (WHERE p.estado = 'activo'), 'YYYY-MM-DD') AS proximo_vencimiento,
+      to_char(MIN(p.proximo_vencimiento) FILTER (WHERE p.estado = 'activo'), 'YYYY-MM-DD') AS proximo_vencimiento,
       (ARRAY_AGG(p.monto ORDER BY p.fecha_inicio DESC, p.id DESC))[1]    AS ultimo_monto
     FROM v_prestamos_saldo p
     WHERE p.deudor_id = d.id AND p.estado <> 'anulado'
@@ -128,6 +128,8 @@ export const obtenerDeudor = async (req, res) => {
     const prestamos = await pool.query(
       `SELECT p.id, p.monto, p.tasa_interes, p.fecha_inicio, p.fecha_vencimiento, p.estado, p.notas,
               p.total_abonado, p.saldo_pendiente, p.vencido,
+              p.tipo_cuota, p.frecuencia, p.numero_cuotas, p.total_a_pagar, p.saldo_capital,
+              p.proximo_vencimiento, p.cuotas_vencidas,
               p.codeudor_id, c.nombre AS codeudor_nombre
        FROM v_prestamos_saldo p
        LEFT JOIN deudores c ON c.id = p.codeudor_id

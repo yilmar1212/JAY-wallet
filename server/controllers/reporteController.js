@@ -2,8 +2,9 @@ import pool from '../db/db.js';
 import { responderError, ErrorNegocio } from './prestamoController.js';
 
 // GET /api/estadisticas
-// "Me deben" = saldo pendiente de los préstamos activos.
-// "Capital" = suma de lo aportado por los proveedores; "Disponible" = capital - me deben.
+// "Me deben" = saldo pendiente de los préstamos activos (capital + intereses de las cuotas que faltan).
+// "Capital" = suma de lo aportado por los proveedores; "Disponible" = capital - capital prestado que no ha vuelto.
+// (Los intereses por cobrar no salieron de la caja, por eso no se restan del disponible.)
 export const obtenerEstadisticas = async (req, res) => {
   try {
     const usuarioId = req.usuario.id;
@@ -12,6 +13,7 @@ export const obtenerEstadisticas = async (req, res) => {
     const { rows: [p] } = await pool.query(
       `SELECT
          COALESCE(SUM(saldo_pendiente) FILTER (WHERE estado = 'activo'), 0)   AS me_deben,
+         COALESCE(SUM(saldo_capital) FILTER (WHERE estado = 'activo'), 0)     AS capital_prestado,
          COUNT(*) FILTER (WHERE estado = 'activo')::int                       AS activos,
          COUNT(*) FILTER (WHERE estado = 'activo' AND NOT vencido)::int       AS por_vencer,
          COUNT(*) FILTER (WHERE vencido)::int                                 AS en_mora,
@@ -31,13 +33,14 @@ export const obtenerEstadisticas = async (req, res) => {
 
     const meDeben = Number(p.me_deben);
     const capital = Number(c.capital);
+    const capitalPrestado = Number(p.capital_prestado);
 
     res.json({
       ok: true,
       estadisticas: {
         me_deben: meDeben,
         capital,
-        disponible: capital - meDeben,
+        disponible: capital - capitalPrestado,
         proveedores: c.proveedores,
         prestamos: {
           activos: p.activos,
@@ -55,7 +58,7 @@ export const obtenerEstadisticas = async (req, res) => {
 };
 
 // GET /api/historial?mes=YYYY-MM
-// Movimientos del mes: préstamos entregados, abonos recibidos y vencimientos.
+// Movimientos del mes: préstamos entregados, abonos recibidos y vencimientos de cuotas.
 export const obtenerHistorial = async (req, res) => {
   try {
     const mes = req.query.mes;
@@ -64,25 +67,27 @@ export const obtenerHistorial = async (req, res) => {
     const inicio = `${mes}-01`;
 
     // Une en una sola lista tres tipos de movimiento del mes: préstamos entregados, abonos recibidos
-    // y vencimientos de préstamos activos. Los préstamos anulados no se muestran.
+    // y cuotas que vencen (de préstamos activos). Los préstamos anulados no se muestran.
+    // En un vencimiento, monto = lo que falta por pagar de esa cuota y cuota_numero = su número.
     const { rows } = await pool.query(
       `WITH rango AS (SELECT $2::date AS desde, ($2::date + INTERVAL '1 month')::date AS hasta)
        SELECT * FROM (
          SELECT 'prestamo' AS tipo, p.id AS prestamo_id, d.id AS deudor_id, d.nombre,
-                p.fecha_inicio AS fecha, p.monto, p.estado, false AS vencido
+                p.fecha_inicio AS fecha, p.monto, p.estado, false AS vencido, NULL::int AS cuota_numero
          FROM prestamos p JOIN deudores d ON d.id = p.deudor_id, rango
          WHERE p.usuario_id = $1 AND p.estado <> 'anulado'
            AND p.fecha_inicio >= rango.desde AND p.fecha_inicio < rango.hasta
          UNION ALL
-         SELECT 'abono', p.id, d.id, d.nombre, a.fecha, a.monto, p.estado, false
+         SELECT 'abono', p.id, d.id, d.nombre, a.fecha, a.monto, p.estado, false, NULL
          FROM abonos a JOIN prestamos p ON p.id = a.prestamo_id JOIN deudores d ON d.id = p.deudor_id, rango
          WHERE p.usuario_id = $1 AND p.estado <> 'anulado'
            AND a.fecha >= rango.desde AND a.fecha < rango.hasta
          UNION ALL
-         SELECT 'vencimiento', v.id, d.id, d.nombre, v.fecha_vencimiento, v.saldo_pendiente, v.estado, v.vencido
-         FROM v_prestamos_saldo v JOIN deudores d ON d.id = v.deudor_id, rango
-         WHERE v.usuario_id = $1 AND v.estado = 'activo'
-           AND v.fecha_vencimiento >= rango.desde AND v.fecha_vencimiento < rango.hasta
+         SELECT 'vencimiento', p.id, d.id, d.nombre, c.fecha_vencimiento, c.valor_cuota - c.valor_pagado, p.estado,
+                (c.fecha_vencimiento < CURRENT_DATE), c.numero
+         FROM cuotas c JOIN prestamos p ON p.id = c.prestamo_id JOIN deudores d ON d.id = p.deudor_id, rango
+         WHERE p.usuario_id = $1 AND p.estado = 'activo' AND c.valor_pagado < c.valor_cuota
+           AND c.fecha_vencimiento >= rango.desde AND c.fecha_vencimiento < rango.hasta
        ) m
        ORDER BY fecha DESC, tipo`,
       [req.usuario.id, inicio]

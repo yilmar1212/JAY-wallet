@@ -1,7 +1,7 @@
 // Regla de negocio 2: la fecha de vencimiento debe ser estrictamente posterior a la fecha de inicio.
 import { describe, test, expect, beforeAll, beforeEach } from '@jest/globals';
 import request from 'supertest';
-import { cargarApp, tokenDePrueba, reiniciarBd, seEjecuto } from './ayudas.js';
+import { cargarApp, tokenDePrueba, reiniciarBd, seEjecuto, bd } from './ayudas.js';
 
 let app;
 beforeAll(async () => { app = await cargarApp(); });
@@ -63,5 +63,52 @@ describe('Validaciones y seguridad al crear un préstamo', () => {
   test('con un token falsificado responde 401', async () => {
     const res = await request(app).post('/api/prestamos').set('Authorization', 'Bearer token.falso.123').send({});
     expect(res.status).toBe(401);
+  });
+});
+
+const consulta = (texto) => bd.consultas.find((c) => c.sql.includes(texto));
+
+describe('Préstamo con plan de cuotas', () => {
+  test('pago único (sin plan): guarda una cuota por el monto en la fecha de vencimiento', async () => {
+    const res = await crear({ fecha_inicio: '2026-11-12', fecha_vencimiento: '2026-12-12' });
+    expect(res.status).toBe(201);
+    const [, numeros, fechas, valores] = consulta('INSERT INTO cuotas').params;
+    expect(numeros).toEqual([1]);
+    expect(fechas).toEqual(['2026-12-12']);
+    expect(valores).toEqual([100000]);
+    expect(seEjecuto('COMMIT')).toBe(true);
+  });
+
+  test('interes_capital mensual: 12 cuotas y el vencimiento es la fecha de la última', async () => {
+    const res = await crear({
+      monto: 1000000, tasa_interes: 2, fecha_inicio: '2026-01-15',
+      tipo_cuota: 'interes_capital', frecuencia: 'mensual', numero_cuotas: '12',
+    });
+    expect(res.status).toBe(201);
+    const insert = consulta('INSERT INTO prestamos').params;
+    expect(insert[6]).toBe('2027-01-15');                    // fecha_vencimiento
+    expect(insert.slice(8)).toEqual(['interes_capital', 'mensual', 12]);
+    const [, numeros, , valores] = consulta('INSERT INTO cuotas').params;
+    expect(numeros).toHaveLength(12);
+    expect(valores[0]).toBe(94560);
+    expect(res.body.prestamo.cuotas).toHaveLength(12);
+  });
+
+  test('con plan, ignora la regla de fechas del pago único (no necesita fecha_vencimiento)', async () => {
+    const res = await crear({ fecha_inicio: '2026-11-12', numero_cuotas: 2 });
+    expect(res.status).toBe(201);
+  });
+
+  test.each([
+    ['frecuencia no válida', { frecuencia: 'anual' }],
+    ['0 cuotas', { numero_cuotas: 0 }],
+    ['más de 360 cuotas', { numero_cuotas: 361 }],
+    ['tipo de cuota desconocido', { tipo_cuota: 'otro' }],
+    ['monto con centavos', { monto: 1000.5, numero_cuotas: 2 }],
+  ])('%s -> 400 y no guarda nada', async (_, plan) => {
+    const res = await crear({ fecha_inicio: '2026-11-12', numero_cuotas: 3, ...plan });
+    expect(res.status).toBe(400);
+    expect(seEjecuto('INSERT INTO prestamos')).toBe(false);
+    expect(seEjecuto('INSERT INTO cuotas')).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
 import pool from '../db/db.js';
 import { dineroValido, tasaValida, fechaValida, idValido, limpiar, hoyISO } from '../utils/validaciones.js';
+import { generarCuotas, saldoCuotas, repartirAbono, estadoCuota } from '../utils/cuotas.js';
 
 // Error con mensaje para el usuario y código HTTP
 export class ErrorNegocio extends Error {
@@ -9,9 +10,14 @@ export class ErrorNegocio extends Error {
   }
 }
 
-// Valida e inserta un préstamo usando la conexión recibida (puede estar dentro de una transacción).
-// Comprueba que el deudor y el codeudor pertenezcan al usuario autenticado.
-export async function insertarPrestamo(db, usuarioId, deudorId, datos = {}) {
+const tieneValor = (v) => v !== undefined && v !== null && v !== '';
+
+// ¿El cliente pidió un plan de cuotas? Si no manda ninguno de estos campos, el préstamo
+// se paga en una sola cuota en la fecha de vencimiento (como funcionaba antes de las cuotas).
+const pidePlan = (datos) => ['tipo_cuota', 'frecuencia', 'numero_cuotas'].some((k) => tieneValor(datos[k]));
+
+// Valida monto, tasa y fecha de inicio (comunes a los dos modos)
+function datosBase(datos) {
   const monto = dineroValido(datos.monto);
   if (!monto) throw new ErrorNegocio('El monto debe ser un número mayor que 0');
 
@@ -20,6 +26,33 @@ export async function insertarPrestamo(db, usuarioId, deudorId, datos = {}) {
 
   const fechaInicio = datos.fecha_inicio || hoyISO();
   if (!fechaValida(fechaInicio)) throw new ErrorNegocio('La fecha del préstamo no es válida');
+  return { monto, tasa, fechaInicio };
+}
+
+// Préstamo con plan de cuotas: la fecha de vencimiento es la de la última cuota
+function calcularPlan(datos) {
+  const { monto, tasa, fechaInicio } = datosBase(datos);
+  if (!Number.isInteger(monto)) throw new ErrorNegocio('Con plan de cuotas el monto debe ser en pesos enteros');
+
+  const tipoCuota = tieneValor(datos.tipo_cuota) ? datos.tipo_cuota : 'solo_capital';
+  const frecuencia = tieneValor(datos.frecuencia) ? datos.frecuencia : 'mensual';
+  const numeroCuotas = tieneValor(datos.numero_cuotas) ? Number(datos.numero_cuotas) : 1;
+
+  let cuotas;
+  try {
+    cuotas = generarCuotas({ monto, tasaMensual: tasa, tipoCuota, frecuencia, numeroCuotas, fechaInicio });
+  } catch (error) {
+    throw new ErrorNegocio(error.message); // entrada inválida: 400 con el mensaje en español
+  }
+  return {
+    monto, tasa, fechaInicio, tipoCuota, frecuencia, numeroCuotas, cuotas,
+    fechaVencimiento: cuotas[cuotas.length - 1].fecha_vencimiento,
+  };
+}
+
+// Préstamo sin plan: una sola cuota por el capital en la fecha de vencimiento que elige el usuario
+function calcularPagoUnico(datos) {
+  const { monto, tasa, fechaInicio } = datosBase(datos);
   if (!fechaValida(datos.fecha_vencimiento)) throw new ErrorNegocio('La fecha de vencimiento no es válida');
   // Regla de negocio 2 (PROPUESTA.md): el vencimiento debe ser estrictamente posterior al inicio
   if (datos.fecha_vencimiento < fechaInicio) {
@@ -28,9 +61,24 @@ export async function insertarPrestamo(db, usuarioId, deudorId, datos = {}) {
   if (datos.fecha_vencimiento === fechaInicio) {
     throw new ErrorNegocio('La fecha de vencimiento debe ser posterior a la fecha de inicio, no pueden ser el mismo día');
   }
+  return {
+    monto, tasa, fechaInicio, tipoCuota: 'solo_capital', frecuencia: 'mensual', numeroCuotas: 1,
+    fechaVencimiento: datos.fecha_vencimiento,
+    cuotas: [{
+      numero: 1, fecha_vencimiento: datos.fecha_vencimiento,
+      valor_cuota: monto, interes: 0, capital: monto, saldo_capital_despues: 0,
+    }],
+  };
+}
+
+// Valida e inserta un préstamo con sus cuotas usando la conexión recibida.
+// Debe llamarse dentro de una transacción: son dos INSERT que van juntos.
+// Comprueba que el codeudor pertenezca al usuario autenticado.
+export async function insertarPrestamo(db, usuarioId, deudorId, datos = {}) {
+  const plan = pidePlan(datos) ? calcularPlan(datos) : calcularPagoUnico(datos);
 
   let codeudorId = null;
-  if (datos.codeudor_id !== undefined && datos.codeudor_id !== null && datos.codeudor_id !== '') {
+  if (tieneValor(datos.codeudor_id)) {
     codeudorId = idValido(datos.codeudor_id);
     if (!codeudorId) throw new ErrorNegocio('El codeudor no es válido');
     if (codeudorId === deudorId) throw new ErrorNegocio('El codeudor debe ser una persona distinta al deudor');
@@ -39,12 +87,24 @@ export async function insertarPrestamo(db, usuarioId, deudorId, datos = {}) {
   }
 
   const resultado = await db.query(
-    `INSERT INTO prestamos (usuario_id, deudor_id, codeudor_id, monto, tasa_interes, fecha_inicio, fecha_vencimiento, notas)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    `INSERT INTO prestamos (usuario_id, deudor_id, codeudor_id, monto, tasa_interes, fecha_inicio, fecha_vencimiento, notas,
+                            tipo_cuota, frecuencia, numero_cuotas)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
      RETURNING *`,
-    [usuarioId, deudorId, codeudorId, monto, tasa, fechaInicio, datos.fecha_vencimiento, limpiar(datos.notas)]
+    [usuarioId, deudorId, codeudorId, plan.monto, plan.tasa, plan.fechaInicio, plan.fechaVencimiento, limpiar(datos.notas),
+      plan.tipoCuota, plan.frecuencia, plan.numeroCuotas]
   );
-  return resultado.rows[0];
+  const prestamo = resultado.rows[0];
+
+  // Todas las cuotas en un solo INSERT (unnest convierte los arreglos en filas)
+  const c = plan.cuotas;
+  await db.query(
+    `INSERT INTO cuotas (prestamo_id, numero, fecha_vencimiento, valor_cuota, interes, capital, saldo_capital_despues)
+     SELECT $1, * FROM unnest($2::int[], $3::date[], $4::numeric[], $5::numeric[], $6::numeric[], $7::numeric[])`,
+    [prestamo.id, c.map((x) => x.numero), c.map((x) => x.fecha_vencimiento), c.map((x) => x.valor_cuota),
+      c.map((x) => x.interes), c.map((x) => x.capital), c.map((x) => x.saldo_capital_despues)]
+  );
+  return { ...prestamo, cuotas: plan.cuotas };
 }
 
 // Responde según el tipo de error
@@ -56,25 +116,96 @@ export function responderError(res, error, mensajeGenerico) {
   return res.status(500).json({ ok: false, mensaje: mensajeGenerico });
 }
 
-// POST /api/prestamos  { deudor_id, monto, tasa_interes, fecha_inicio, fecha_vencimiento, codeudor_id }
+// POST /api/prestamos
+// { deudor_id, monto, tasa_interes, fecha_inicio, codeudor_id, notas,
+//   y además: fecha_vencimiento (pago único)  o  tipo_cuota, frecuencia, numero_cuotas (plan de cuotas) }
 export const crearPrestamo = async (req, res) => {
+  const cliente = await pool.connect();
   try {
     const usuarioId = req.usuario.id;
     const deudorId = idValido(req.body.deudor_id);
     if (!deudorId) throw new ErrorNegocio('Falta el deudor');
 
-    const deudor = await pool.query('SELECT 1 FROM deudores WHERE id = $1 AND usuario_id = $2', [deudorId, usuarioId]);
+    const deudor = await cliente.query('SELECT 1 FROM deudores WHERE id = $1 AND usuario_id = $2', [deudorId, usuarioId]);
     if (deudor.rowCount === 0) throw new ErrorNegocio('El deudor no existe', 404);
 
-    const prestamo = await insertarPrestamo(pool, usuarioId, deudorId, req.body);
+    // Transacción: el préstamo y sus cuotas se guardan juntos o no se guarda nada
+    await cliente.query('BEGIN');
+    const prestamo = await insertarPrestamo(cliente, usuarioId, deudorId, req.body);
+    await cliente.query('COMMIT');
     res.status(201).json({ ok: true, mensaje: 'Préstamo registrado', prestamo });
   } catch (error) {
+    await cliente.query('ROLLBACK').catch(() => {});
     responderError(res, error, 'Error al registrar el préstamo');
+  } finally {
+    cliente.release();
+  }
+};
+
+// POST /api/prestamos/simular-cuotas  { monto, tasa_interes, tipo_cuota, frecuencia, numero_cuotas, fecha_inicio }
+// Calcula el plan sin guardar nada, para mostrarlo antes de confirmar el préstamo.
+export const simularCuotas = (req, res) => {
+  try {
+    const plan = calcularPlan(req.body);
+    const total = plan.cuotas.reduce((s, c) => s + c.valor_cuota, 0);
+    res.json({
+      ok: true,
+      cuotas: plan.cuotas,
+      resumen: {
+        monto: plan.monto,
+        total_a_pagar: total,
+        total_interes: total - plan.monto,
+        fecha_vencimiento: plan.fechaVencimiento,
+      },
+    });
+  } catch (error) {
+    responderError(res, error, 'Error al calcular las cuotas');
+  }
+};
+
+// GET /api/prestamos/:id/cuotas -> el préstamo con su resumen y sus cuotas (con el estado de cada una)
+export const obtenerCuotas = async (req, res) => {
+  try {
+    const usuarioId = req.usuario.id;
+    const prestamoId = idValido(req.params.id);
+    if (!prestamoId) throw new ErrorNegocio('Préstamo no válido');
+
+    const prestamo = await pool.query(
+      `SELECT id, deudor_id, monto, tasa_interes, tipo_cuota, frecuencia, numero_cuotas, fecha_inicio, fecha_vencimiento,
+              estado, total_abonado, total_a_pagar, saldo_pendiente, saldo_capital, proximo_vencimiento,
+              cuotas_vencidas, vencido
+       FROM v_prestamos_saldo WHERE id = $1 AND usuario_id = $2`,
+      [prestamoId, usuarioId]
+    );
+    if (prestamo.rowCount === 0) throw new ErrorNegocio('El préstamo no existe', 404);
+
+    const { rows } = await pool.query(
+      `SELECT id, numero, fecha_vencimiento, valor_cuota, interes, capital, saldo_capital_despues, valor_pagado
+       FROM cuotas WHERE prestamo_id = $1 ORDER BY numero`,
+      [prestamoId]
+    );
+    const hoy = hoyISO();
+    const cuotas = rows.map((c) => {
+      const n = {
+        ...c,
+        valor_cuota: Number(c.valor_cuota),
+        interes: Number(c.interes),
+        capital: Number(c.capital),
+        saldo_capital_despues: Number(c.saldo_capital_despues),
+        valor_pagado: Number(c.valor_pagado),
+      };
+      return { ...n, saldo: saldoCuotas([n]), estado: estadoCuota(n, hoy) };
+    });
+
+    res.json({ ok: true, prestamo: prestamo.rows[0], cuotas });
+  } catch (error) {
+    responderError(res, error, 'Error al obtener las cuotas');
   }
 };
 
 // POST /api/prestamos/:id/abonos  { monto, fecha, nota }
-// Si el abono deja el saldo en 0, el préstamo pasa a "pagado".
+// El abono se reparte entre las cuotas pendientes, de la más antigua a la más nueva.
+// Si deja todas las cuotas pagadas, el préstamo pasa a "pagado".
 export const registrarAbono = async (req, res) => {
   const cliente = await pool.connect();
   try {
@@ -88,7 +219,8 @@ export const registrarAbono = async (req, res) => {
     if (!fechaValida(fecha)) throw new ErrorNegocio('La fecha del abono no es válida');
 
     await cliente.query('BEGIN');
-    // FOR UPDATE bloquea el préstamo para que dos abonos simultáneos no pasen el saldo
+    // FOR UPDATE bloquea el préstamo: dos abonos simultáneos al mismo préstamo esperan su turno,
+    // así que también sus cuotas se leen y actualizan de a uno
     const prestamo = await cliente.query(
       'SELECT id, estado, fecha_inicio FROM prestamos WHERE id = $1 AND usuario_id = $2 FOR UPDATE',
       [prestamoId, usuarioId]
@@ -97,20 +229,32 @@ export const registrarAbono = async (req, res) => {
     if (prestamo.rows[0].estado !== 'activo') throw new ErrorNegocio('Solo se pueden registrar abonos a préstamos activos');
     if (fecha < prestamo.rows[0].fecha_inicio) throw new ErrorNegocio('El abono no puede ser anterior a la fecha del préstamo');
 
-    const { rows: [saldo] } = await cliente.query(
-      'SELECT saldo_pendiente FROM v_prestamos_saldo WHERE id = $1', [prestamoId]
+    const { rows: cuotas } = await cliente.query(
+      'SELECT id, numero, valor_cuota, valor_pagado FROM cuotas WHERE prestamo_id = $1 ORDER BY numero',
+      [prestamoId]
     );
+    if (cuotas.length === 0) throw new Error(`El préstamo ${prestamoId} no tiene cuotas (¿falta correr la migración 002?)`);
+
     // Regla de negocio 1 (PROPUESTA.md): no se permiten abonos mayores al saldo pendiente
-    if (monto > Number(saldo.saldo_pendiente)) {
-      throw new ErrorNegocio(`El abono excede el saldo pendiente actual ($ ${Number(saldo.saldo_pendiente).toLocaleString('es-CO')})`);
+    // (con cuotas, el saldo incluye los intereses de las cuotas que faltan)
+    const saldo = saldoCuotas(cuotas);
+    if (monto > saldo) {
+      throw new ErrorNegocio(`El abono excede el saldo pendiente actual ($ ${saldo.toLocaleString('es-CO')})`);
     }
+    const reparto = repartirAbono(cuotas, monto);
 
     const abono = await cliente.query(
       'INSERT INTO abonos (prestamo_id, monto, fecha, nota) VALUES ($1, $2, $3, $4) RETURNING *',
       [prestamoId, monto, fecha, limpiar(req.body.nota)]
     );
+    await cliente.query(
+      `UPDATE cuotas c SET valor_pagado = c.valor_pagado + r.aplicado
+       FROM unnest($1::int[], $2::numeric[]) AS r(id, aplicado)
+       WHERE c.id = r.id`,
+      [reparto.map((r) => r.id), reparto.map((r) => r.aplicado)]
+    );
 
-    const quedaPagado = Number(saldo.saldo_pendiente) - monto <= 0;
+    const quedaPagado = Math.round(saldo * 100) - Math.round(monto * 100) <= 0;
     if (quedaPagado) {
       await cliente.query("UPDATE prestamos SET estado = 'pagado' WHERE id = $1", [prestamoId]);
     }
@@ -121,6 +265,7 @@ export const registrarAbono = async (req, res) => {
       mensaje: quedaPagado ? 'Abono registrado. El préstamo quedó pagado.' : 'Abono registrado',
       abono: abono.rows[0],
       prestamo_pagado: quedaPagado,
+      cuotas_abonadas: reparto.map(({ numero, aplicado }) => ({ numero, aplicado })),
     });
   } catch (error) {
     await cliente.query('ROLLBACK').catch(() => {});
