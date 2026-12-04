@@ -36,6 +36,10 @@ export const idValido = (valor) => {
   return Number.isInteger(n) && n > 0 ? n : null;
 };
 
+// Fecha de hoy en Colombia ('AAAA-MM-DD'), sin importar la zona horaria del servidor (Render corre en UTC)
+export const fechaColombia = (ahora = new Date()) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(ahora);
+
 export const hoyISO = () => {
   const h = new Date();
   return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}`;

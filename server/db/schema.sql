@@ -7,6 +7,7 @@ CREATE TABLE usuarios (
   nombre           VARCHAR(120) NOT NULL,
   correo           VARCHAR(255) NOT NULL UNIQUE,
   contrasena_hash  VARCHAR(255) NOT NULL,          -- nunca la contraseña en claro
+  telefono         VARCHAR(20),                    -- opcional, E.164 (+573001234567): SMS diario del recaudo (migración 005)
   creado_en        TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
