@@ -222,7 +222,7 @@ const es = {
   // Crear / editar deudor
   'form.editar': 'Editar deudor',
   'form.errNombre': 'Escribe el nombre del deudor.',
-  'form.errTelefono': 'Usa solo números (mínimo 7), por ejemplo 300 555 1234.',
+  'form.errTelefono': 'Usa solo números, de 7 a 15 dígitos, por ejemplo 300 555 1234.',
   'form.errCorreo': 'Revisa el correo: debe tener la forma nombre@dominio.com.',
   'form.actualizado': 'Datos actualizados.',
   'form.guardado': '{nombre} se guardó correctamente.',
@@ -232,8 +232,6 @@ const es = {
   'form.nombrePh': 'Nombre completo',
   'form.direccionPh': 'Calle, número y barrio',
   'form.registrarAhora': 'Registrar un préstamo ahora',
-  'form.codeudorAyuda': 'Otra persona registrada que responde por la deuda.',
-  'form.codeudorSin': 'Cuando tengas otros deudores registrados podrás elegir uno como codeudor.',
   'form.guardarCambios': 'Guardar cambios',
   'form.guardarDeudor': 'Guardar deudor',
   'form.confirmarTitulo': '¿Eliminar este deudor?',
@@ -443,6 +441,42 @@ const es = {
   'est.gananciaCobrada': 'Cobrada',
   'est.gananciaPorCobrar': 'Por cobrar',
   'est.gananciaPct': 'Cobrado {n} % de la ganancia',
+
+  // Datos obligatorios del deudor
+  'form.errTelefonoFalta': 'Escribe el teléfono del deudor.',
+  'form.errDocumento': 'Escribe el documento del deudor.',
+  'form.errDireccion': 'Escribe la dirección del deudor.',
+  'form.errCorreoFalta': 'Escribe el correo del deudor.',
+
+  // Codeudor (obligatorio en todo préstamo nuevo)
+  'cod.titulo': 'Codeudor',
+  'cod.desc': 'Persona que responde por la deuda si el deudor no paga. Todo préstamo nuevo necesita uno.',
+  'cod.modo.existente': 'Elegir uno registrado',
+  'cod.modo.existenteDesc': 'Una persona que ya está en tus deudores.',
+  'cod.modo.nuevo': 'Registrar codeudor nuevo',
+  'cod.modo.nuevoDesc': 'Escribe sus datos; se guarda junto con el préstamo.',
+  'cod.sinRegistrados': 'Todavía no tienes otras personas registradas.',
+  'cod.elegir': 'Codeudor registrado',
+  'cod.selecciona': 'Selecciona una persona',
+  'cod.incompleto': ' (sin teléfono o dirección)',
+  'cod.errElegir': 'Elige el codeudor.',
+  'cod.errSinDatos': 'Este codeudor no tiene teléfono o dirección. Complétalos o registra uno nuevo.',
+  'cod.registrarNuevo': 'Registrar un codeudor nuevo',
+  'cod.nombre': 'Nombre del codeudor',
+  'cod.telefono': 'Teléfono del codeudor',
+  'cod.documento': 'Documento del codeudor',
+  'cod.direccion': 'Dirección del codeudor',
+  'cod.errNombre': 'Escribe el nombre del codeudor.',
+  'cod.errTelefono': 'Escribe el teléfono del codeudor.',
+  'cod.errDocumento': 'Escribe el documento del codeudor.',
+  'cod.errDireccion': 'Escribe la dirección del codeudor.',
+
+  // Eliminar deudor (detalle)
+  'det.eliminarTitulo': '¿Eliminar a {nombre}?',
+  'det.eliminarTexto': 'Esta acción no se puede deshacer.',
+  'det.eliminando': 'Eliminando…',
+  'det.eliminado': '{nombre} se eliminó.',
+  'det.noEliminar': 'No se puede eliminar porque tiene préstamos registrados. Así se conserva su historial.',
 };
 
 export default es;

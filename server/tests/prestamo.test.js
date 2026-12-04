@@ -6,9 +6,13 @@ import { cargarApp, tokenDePrueba, reiniciarBd, seEjecuto, bd } from './ayudas.j
 let app;
 beforeAll(async () => { app = await cargarApp(); });
 
-// El deudor 7 existe y pertenece al usuario; el INSERT devuelve el préstamo creado
+// El deudor 7 existe y pertenece al usuario; el codeudor 8 tiene teléfono y dirección;
+// el INSERT devuelve el préstamo creado
 beforeEach(() => {
   reiniciarBd((sql, params) => {
+    if (sql.includes('SELECT id, telefono, direccion FROM deudores')) {
+      return { rows: [{ id: params[0], telefono: '300 555 1234', direccion: 'Calle 10 # 5-20' }], rowCount: 1 };
+    }
     if (sql.includes('FROM deudores')) return { rows: [{}], rowCount: 1 };
     if (sql.includes('INSERT INTO prestamos')) {
       return { rows: [{ id: 1, deudor_id: params[1], monto: params[3], fecha_inicio: params[5], fecha_vencimiento: params[6] }], rowCount: 1 };
@@ -18,7 +22,7 @@ beforeEach(() => {
 });
 
 const crear = (datos) =>
-  request(app).post('/api/prestamos').set('Authorization', tokenDePrueba()).send({ deudor_id: 7, monto: 100000, ...datos });
+  request(app).post('/api/prestamos').set('Authorization', tokenDePrueba()).send({ deudor_id: 7, codeudor_id: 8, monto: 100000, ...datos });
 
 describe('Regla 2 · fechas del préstamo', () => {
   test('rechaza un vencimiento anterior a la fecha de inicio (400)', async () => {

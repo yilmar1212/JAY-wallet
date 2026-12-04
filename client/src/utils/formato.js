@@ -71,6 +71,16 @@ export function calcularCuota(monto, tasaMensual, meses) {
   return { cuota: redondeada, total: redondeada * meses, intereses: redondeada * meses - monto };
 }
 
+// Igual que en el backend: solo números, de 7 a 15 dígitos (se aceptan espacios, guiones, paréntesis, puntos y + inicial)
+export function telefonoValido(texto = '') {
+  const limpio = String(texto).trim();
+  if (!/^\+?[\d\s().-]+$/.test(limpio)) return false;
+  const digitos = limpio.replace(/\D/g, '').length;
+  return digitos >= 7 && digitos <= 15;
+}
+
+export const correoValido = (texto = '') => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(texto).trim());
+
 // Teléfono del deudor en formato internacional, solo dígitos (para wa.me y sms:).
 // Celular colombiano de 10 dígitos -> 57 + número; si ya trae indicativo (+ o 57) se respeta. Si no sirve, null.
 export function telefonoInternacional(telefono) {

@@ -222,7 +222,7 @@ const en = {
   // Create / edit debtor
   'form.editar': 'Edit debtor',
   'form.errNombre': "Enter the debtor's name.",
-  'form.errTelefono': 'Use numbers only (at least 7), for example 300 555 1234.',
+  'form.errTelefono': 'Use numbers only, 7 to 15 digits, for example 300 555 1234.',
   'form.errCorreo': 'Check the email: it should look like name@domain.com.',
   'form.actualizado': 'Details updated.',
   'form.guardado': '{nombre} was saved.',
@@ -232,8 +232,6 @@ const en = {
   'form.nombrePh': 'Full name',
   'form.direccionPh': 'Street, number and neighborhood',
   'form.registrarAhora': 'Register a loan now',
-  'form.codeudorAyuda': 'Another registered person who backs the debt.',
-  'form.codeudorSin': 'When you have other debtors registered you can choose one as co-signer.',
   'form.guardarCambios': 'Save changes',
   'form.guardarDeudor': 'Save debtor',
   'form.confirmarTitulo': 'Delete this debtor?',
@@ -443,6 +441,42 @@ const en = {
   'est.gananciaCobrada': 'Collected',
   'est.gananciaPorCobrar': 'To collect',
   'est.gananciaPct': '{n}% of the profit collected',
+
+  // Required debtor details
+  'form.errTelefonoFalta': "Enter the debtor's phone number.",
+  'form.errDocumento': "Enter the debtor's ID number.",
+  'form.errDireccion': "Enter the debtor's address.",
+  'form.errCorreoFalta': "Enter the debtor's email.",
+
+  // Co-signer (required for every new loan)
+  'cod.titulo': 'Co-signer',
+  'cod.desc': "Person who answers for the debt if the debtor doesn't pay. Every new loan needs one.",
+  'cod.modo.existente': 'Choose a registered one',
+  'cod.modo.existenteDesc': 'Someone already in your debtors.',
+  'cod.modo.nuevo': 'Register a new co-signer',
+  'cod.modo.nuevoDesc': 'Enter their details; they are saved with the loan.',
+  'cod.sinRegistrados': "You don't have other people registered yet.",
+  'cod.elegir': 'Registered co-signer',
+  'cod.selecciona': 'Select a person',
+  'cod.incompleto': ' (no phone or address)',
+  'cod.errElegir': 'Choose the co-signer.',
+  'cod.errSinDatos': "This co-signer has no phone or address. Complete them or register a new one.",
+  'cod.registrarNuevo': 'Register a new co-signer',
+  'cod.nombre': "Co-signer's name",
+  'cod.telefono': "Co-signer's phone",
+  'cod.documento': "Co-signer's ID number",
+  'cod.direccion': "Co-signer's address",
+  'cod.errNombre': "Enter the co-signer's name.",
+  'cod.errTelefono': "Enter the co-signer's phone number.",
+  'cod.errDocumento': "Enter the co-signer's ID number.",
+  'cod.errDireccion': "Enter the co-signer's address.",
+
+  // Delete debtor (detail)
+  'det.eliminarTitulo': 'Delete {nombre}?',
+  'det.eliminarTexto': 'This action cannot be undone.',
+  'det.eliminando': 'Deleting…',
+  'det.eliminado': '{nombre} was deleted.',
+  'det.noEliminar': "It can't be deleted because it has registered loans. This keeps its history.",
 };
 
 export default en;

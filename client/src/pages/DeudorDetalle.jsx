@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import Icono from '../components/Icono';
 import { Encabezado, Estado, ErrorCarga, Esqueleto, AvisoExito, Campo, Dialogo, Mensaje } from '../components/Comunes';
 import { useApi, useDatos } from '../hooks/useApi';
 import { CamposPlan, SimulacionPlan, CuotasPrestamo, AvisarDeudor } from '../components/Cuotas';
+import { CamposCodeudor } from '../components/Codeudor';
 import {
   pesos, fechaMedia, iniciales, estadoPrestamo, aNumero, hoyISO, enfocarPrimerError, telefonoInternacional,
 } from '../utils/formato';
 import { PLAN_VACIO, erroresPlan, datosPlan, mensajeSaldo } from '../utils/plan';
+import { CODEUDOR_VACIO, erroresCodeudor, datosCodeudor } from '../utils/codeudor';
 import { localeActual, useT } from '../i18n';
 
 // Pantalla 4 · Info deudor
@@ -16,7 +18,7 @@ function DeudorDetalle() {
   const location = useLocation();
   const { datos, cargando, error, recargar } = useDatos(`/api/deudores/${id}`);
   const [aviso, setAviso] = useState(location.state?.aviso || '');
-  const [dialogo, setDialogo] = useState(null); // 'abono' | 'prestamo' | null
+  const [dialogo, setDialogo] = useState(null); // 'abono' | 'prestamo' | 'eliminar' | null
   const t = useT();
 
   // Mientras carga, o si hay un error, se muestra el encabezado con el estado correspondiente
@@ -26,6 +28,8 @@ function DeudorDetalle() {
   const { deudor: d, prestamos } = datos;
   // Solo se puede abonar a préstamos activos
   const activos = prestamos.filter((p) => p.estado === 'activo');
+  // Con préstamos registrados no se puede eliminar (el backend también lo impide)
+  const puedeEliminar = prestamos.length === 0;
 
   // Al guardar un abono o un préstamo: cierra el diálogo, muestra el aviso y recarga sin parpadeo
   const alTerminar = (mensaje) => {
@@ -78,6 +82,11 @@ function DeudorDetalle() {
                 <Icono nombre="mas" /> {t('det.nuevoPrestamo')}
               </button>
             )}
+            <button type="button" className="btn btn-peligro" onClick={() => setDialogo('eliminar')}
+              disabled={!puedeEliminar} aria-describedby={puedeEliminar ? undefined : 'ayuda-eliminar'}>
+              <Icono nombre="basura" /> {t('comun.eliminar')}
+            </button>
+            {!puedeEliminar && <p id="ayuda-eliminar" className="campo-ayuda ayuda-eliminar">{t('det.noEliminar')}</p>}
           </div>
         </section>
 
@@ -105,7 +114,51 @@ function DeudorDetalle() {
       {/* Diálogos para registrar un abono o un préstamo */}
       {dialogo === 'abono' && <DialogoAbono prestamos={activos} onCerrar={() => setDialogo(null)} onListo={alTerminar} />}
       {dialogo === 'prestamo' && <DialogoPrestamo deudorId={d.id} onCerrar={() => setDialogo(null)} onListo={alTerminar} />}
+      {dialogo === 'eliminar' && <DialogoEliminar deudor={d} onCerrar={() => setDialogo(null)} />}
     </>
+  );
+}
+
+// Confirmación para eliminar al deudor (diálogo de la app, no window.confirm).
+// Si el servidor no lo permite (409, por ejemplo porque es codeudor de un préstamo activo), el motivo se muestra aquí.
+function DialogoEliminar({ deudor, onCerrar }) {
+  const api = useApi();
+  const navigate = useNavigate();
+  const t = useT();
+  const [error, setError] = useState('');
+  const [eliminando, setEliminando] = useState(false);
+
+  const eliminar = async (e) => {
+    e.preventDefault();
+    setEliminando(true);
+    setError('');
+    try {
+      await api(`/api/deudores/${deudor.id}`, { method: 'DELETE' });
+      navigate('/deudores', { state: { aviso: t('det.eliminado', { nombre: deudor.nombre }) } });
+    } catch (err) {
+      if (!err.silencioso) setError(err.message);
+      setEliminando(false);
+    }
+  };
+
+  return (
+    <Dialogo
+      titulo={t('det.eliminarTitulo', { nombre: deudor.nombre })}
+      onCerrar={onCerrar}
+      onSubmit={eliminar}
+      pie={<>
+        <button type="button" className="btn btn-secundario" onClick={onCerrar}>{t('comun.cancelar')}</button>
+        {!error && (
+          <button type="submit" className="btn btn-peligro" disabled={eliminando}>
+            <Icono nombre="basura" /> {eliminando ? t('det.eliminando') : t('comun.siEliminar')}
+          </button>
+        )}
+      </>}
+    >
+      {error
+        ? <p className="error-general" role="alert"><Icono nombre="alerta" /> {error}</p>
+        : <p>{t('det.eliminarTexto')}</p>}
+    </Dialogo>
   );
 }
 
@@ -260,11 +313,14 @@ function DialogoAbono({ prestamos, onCerrar, onListo }) {
   );
 }
 
-// Registrar otro préstamo al mismo deudor
+// Registrar otro préstamo al mismo deudor (con codeudor obligatorio)
 function DialogoPrestamo({ deudorId, onCerrar, onListo }) {
   const api = useApi();
   const cuerpoRef = useRef(null);
-  const [valores, setValores] = useState({ monto: '', tasa_interes: '', fecha_inicio: hoyISO(), ...PLAN_VACIO });
+  const [valores, setValores] = useState({ monto: '', tasa_interes: '', fecha_inicio: hoyISO(), ...PLAN_VACIO, ...CODEUDOR_VACIO });
+  // Personas registradas que pueden ser codeudor: todas menos el propio deudor
+  const registrados = useDatos('/api/deudores');
+  const candidatos = (registrados.datos?.deudores ?? []).filter((x) => x.id !== deudorId);
   const t = useT();
   const [errores, setErrores] = useState({});
   const [errorGeneral, setErrorGeneral] = useState('');
@@ -280,7 +336,8 @@ function DialogoPrestamo({ deudorId, onCerrar, onListo }) {
     e.preventDefault();
     const monto = aNumero(valores.monto);
     const tasa = valores.tasa_interes === '' ? 0 : aNumero(valores.tasa_interes);
-    const er = { ...erroresPlan(valores, t) };
+    if (registrados.cargando) return; // todavía no se sabe a quién se puede elegir como codeudor
+    const er = { ...erroresPlan(valores, t), ...erroresCodeudor(valores, candidatos, t) };
     if (!(monto > 0)) er.monto = t('comun.errMonto');
     if (!(tasa >= 0 && tasa <= 100)) er.tasa_interes = t('comun.errTasa');
     if (!valores.fecha_inicio) er.fecha_inicio = t('comun.errFechaInicio');
@@ -292,7 +349,10 @@ function DialogoPrestamo({ deudorId, onCerrar, onListo }) {
     try {
       await api('/api/prestamos', {
         method: 'POST',
-        body: { deudor_id: deudorId, monto, tasa_interes: tasa, fecha_inicio: valores.fecha_inicio, ...datosPlan(valores) },
+        body: {
+          deudor_id: deudorId, monto, tasa_interes: tasa, fecha_inicio: valores.fecha_inicio,
+          ...datosPlan(valores), ...datosCodeudor(valores, candidatos),
+        },
       });
       onListo(t('pr.registrado'));
     } catch (err) {
@@ -323,6 +383,7 @@ function DialogoPrestamo({ deudorId, onCerrar, onListo }) {
           error={errores.fecha_inicio} required />
         <CamposPlan valores={valores} cambiar={cambiar} errores={errores} />
         <SimulacionPlan valores={valores} />
+        <CamposCodeudor valores={valores} cambiar={cambiar} errores={errores} candidatos={candidatos} cargando={registrados.cargando} />
       </div>
     </Dialogo>
   );

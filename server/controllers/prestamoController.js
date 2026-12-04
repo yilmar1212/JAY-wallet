@@ -1,5 +1,5 @@
 import pool from '../db/db.js';
-import { dineroValido, tasaValida, fechaValida, idValido, limpiar, hoyISO } from '../utils/validaciones.js';
+import { dineroValido, tasaValida, fechaValida, idValido, limpiar, hoyISO, telefonoValido } from '../utils/validaciones.js';
 import { generarCuotas, saldoCuotas, repartirAbono, estadoCuota } from '../utils/cuotas.js';
 
 // Error con mensaje para el usuario y código HTTP
@@ -71,20 +71,74 @@ function calcularPagoUnico(datos) {
   };
 }
 
-// Valida e inserta un préstamo con sus cuotas usando la conexión recibida.
-// Debe llamarse dentro de una transacción: son dos INSERT que van juntos.
-// Comprueba que el codeudor pertenezca al usuario autenticado.
-export async function insertarPrestamo(db, usuarioId, deudorId, datos = {}) {
-  const plan = pidePlan(datos) ? calcularPlan(datos) : calcularPagoUnico(datos);
+// Valida nombre, teléfono, documento y dirección de una persona (deudor o codeudor).
+// "quien" completa el mensaje: 'del deudor', 'del codeudor'. Los largos máximos son los de la tabla deudores.
+export function validarContacto(datos, quien) {
+  if (!datos.nombre) throw new ErrorNegocio(`El nombre ${quien} es obligatorio`);
+  if (datos.nombre.length > 120) throw new ErrorNegocio(`El nombre ${quien} es demasiado largo (máximo 120 caracteres)`);
+  if (!datos.telefono) throw new ErrorNegocio(`El teléfono ${quien} es obligatorio`);
+  if (!telefonoValido(datos.telefono)) {
+    throw new ErrorNegocio(`El teléfono ${quien} debe tener solo números, de 7 a 15 dígitos`);
+  }
+  if (!datos.documento) throw new ErrorNegocio(`El documento ${quien} es obligatorio`);
+  if (datos.documento.length > 30) throw new ErrorNegocio(`El documento ${quien} es demasiado largo (máximo 30 caracteres)`);
+  if (!datos.direccion) throw new ErrorNegocio(`La dirección ${quien} es obligatoria`);
+  if (datos.direccion.length > 255) throw new ErrorNegocio(`La dirección ${quien} es demasiado larga (máximo 255 caracteres)`);
+}
 
-  let codeudorId = null;
-  if (tieneValor(datos.codeudor_id)) {
-    codeudorId = idValido(datos.codeudor_id);
+const MENSAJE_CODEUDOR_INCOMPLETO = 'Este codeudor no tiene teléfono o dirección. Complétalos o registra uno nuevo.';
+
+// Todo préstamo nuevo necesita codeudor: uno ya registrado (codeudor_id) o uno nuevo (codeudor_nuevo),
+// que se crea aquí en la tabla deudores, dentro de la misma transacción del préstamo. Devuelve el id del codeudor.
+async function resolverCodeudor(db, usuarioId, deudorId, datos) {
+  const conId = tieneValor(datos.codeudor_id);
+  const conNuevo = datos.codeudor_nuevo !== undefined && datos.codeudor_nuevo !== null;
+  if (conId && conNuevo) throw new ErrorNegocio('Elige un codeudor registrado o registra uno nuevo, no los dos');
+  if (!conId && !conNuevo) throw new ErrorNegocio('El préstamo necesita un codeudor');
+
+  if (conId) {
+    const codeudorId = idValido(datos.codeudor_id);
     if (!codeudorId) throw new ErrorNegocio('El codeudor no es válido');
     if (codeudorId === deudorId) throw new ErrorNegocio('El codeudor debe ser una persona distinta al deudor');
-    const existe = await db.query('SELECT 1 FROM deudores WHERE id = $1 AND usuario_id = $2', [codeudorId, usuarioId]);
-    if (existe.rowCount === 0) throw new ErrorNegocio('El codeudor no existe', 404);
+    const { rows } = await db.query(
+      'SELECT id, telefono, direccion FROM deudores WHERE id = $1 AND usuario_id = $2',
+      [codeudorId, usuarioId]
+    );
+    if (rows.length === 0) throw new ErrorNegocio('El codeudor no existe', 404);
+    if (!rows[0].telefono?.trim() || !rows[0].direccion?.trim()) throw new ErrorNegocio(MENSAJE_CODEUDOR_INCOMPLETO);
+    return codeudorId;
   }
+
+  if (typeof datos.codeudor_nuevo !== 'object' || Array.isArray(datos.codeudor_nuevo)) {
+    throw new ErrorNegocio('Los datos del codeudor nuevo no son válidos');
+  }
+  const c = datos.codeudor_nuevo;
+  const nuevo = {
+    nombre: limpiar(c.nombre), telefono: limpiar(c.telefono), direccion: limpiar(c.direccion), documento: limpiar(c.documento),
+  };
+  validarContacto(nuevo, 'del codeudor');
+  try {
+    const { rows } = await db.query(
+      `INSERT INTO deudores (usuario_id, nombre, documento, telefono, direccion)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id`,
+      [usuarioId, nuevo.nombre, nuevo.documento, nuevo.telefono, nuevo.direccion]
+    );
+    return rows[0].id;
+  } catch (error) {
+    // 23505 = UNIQUE (usuario_id, documento): esa persona ya está registrada
+    if (error.code === '23505') {
+      throw new ErrorNegocio('Ya tienes una persona registrada con el documento del codeudor: elígela en "Elegir uno registrado"', 409);
+    }
+    throw error;
+  }
+}
+
+// Valida e inserta un préstamo con sus cuotas (y su codeudor, si es nuevo) usando la conexión recibida.
+// Debe llamarse dentro de una transacción: son varios INSERT que van juntos.
+export async function insertarPrestamo(db, usuarioId, deudorId, datos = {}) {
+  const plan = pidePlan(datos) ? calcularPlan(datos) : calcularPagoUnico(datos);
+  const codeudorId = await resolverCodeudor(db, usuarioId, deudorId, datos);
 
   const resultado = await db.query(
     `INSERT INTO prestamos (usuario_id, deudor_id, codeudor_id, monto, tasa_interes, fecha_inicio, fecha_vencimiento, notas,
@@ -117,7 +171,8 @@ export function responderError(res, error, mensajeGenerico) {
 }
 
 // POST /api/prestamos
-// { deudor_id, monto, tasa_interes, fecha_inicio, codeudor_id, notas,
+// { deudor_id, monto, tasa_interes, fecha_inicio, notas,
+//   codeudor_id  o  codeudor_nuevo: { nombre, telefono, direccion, documento }  (obligatorio uno de los dos),
 //   y además: fecha_vencimiento (pago único)  o  tipo_cuota, frecuencia, numero_cuotas (plan de cuotas) }
 export const crearPrestamo = async (req, res) => {
   const cliente = await pool.connect();

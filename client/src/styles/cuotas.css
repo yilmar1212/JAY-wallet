@@ -88,3 +88,17 @@
 .ganancia-cifras div { padding: .7rem .9rem; border-radius: 10px; background: var(--fondo); border: 1px solid var(--borde); }
 .ganancia-cifras dt { font-size: .85rem; color: var(--texto-debil); }
 .ganancia-cifras dd { margin: 0; font-size: 1.2rem; }
+
+/* ---------- Codeudor (obligatorio en el préstamo) ---------- */
+.grupo-codeudor { display: grid; gap: .9rem; min-width: 0; margin: 0; padding: 1rem 0 0; border: 0; border-top: 1px solid var(--borde); }
+.grupo-codeudor legend { float: left; width: 100%; padding: 0; font: 600 1rem var(--f-titulo); }
+.grupo-codeudor legend + * { clear: both; }
+.grupo-codeudor .campo-ayuda { margin: 0 !important; }
+.opcion-forma.deshabilitada { cursor: not-allowed; border-style: dashed; }
+.opcion-forma.deshabilitada .opcion-titulo { color: var(--texto-debil); }
+
+/* ---------- Eliminar deudor (detalle) ---------- */
+/* Editar, Abonar / Nuevo préstamo y Eliminar en una fila; bajan de línea si no caben */
+.acciones-perfil { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
+.acciones-perfil .ayuda-eliminar { grid-column: 1 / -1; margin: 0 !important; }
+.btn-peligro:disabled { opacity: 1; cursor: not-allowed; color: var(--texto-debil) !important; border-color: var(--borde-fuerte); border-style: dashed; background: var(--fondo); }
