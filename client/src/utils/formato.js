@@ -71,6 +71,30 @@ export function calcularCuota(monto, tasaMensual, meses) {
   return { cuota: redondeada, total: redondeada * meses, intereses: redondeada * meses - monto };
 }
 
+// Teléfono del deudor en formato internacional, solo dígitos (para wa.me y sms:).
+// Celular colombiano de 10 dígitos -> 57 + número; si ya trae indicativo (+ o 57) se respeta. Si no sirve, null.
+export function telefonoInternacional(telefono) {
+  if (!telefono) return null;
+  const texto = String(telefono).trim();
+  const digitos = texto.replace(/\D/g, '');
+  if (texto.startsWith('+') && digitos.length >= 8 && digitos.length <= 15) return digitos;
+  if (/^3\d{9}$/.test(digitos)) return `57${digitos}`;
+  if (/^573\d{9}$/.test(digitos)) return digitos;
+  return null;
+}
+
+// Enlaces para avisarle al deudor con el mensaje ya escrito (el prestamista lo envía desde su celular).
+// sms:?&body= funciona en Android y en iPhone.
+export function enlacesAviso(telefono, mensaje) {
+  const numero = telefonoInternacional(telefono);
+  if (!numero) return null;
+  const texto = encodeURIComponent(mensaje);
+  return {
+    whatsapp: `https://wa.me/${numero}?text=${texto}`,
+    sms: `sms:+${numero}?&body=${texto}`,
+  };
+}
+
 // Lleva el foco al primer campo con error dentro de un formulario (WCAG 3.3.1).
 // Devuelve true si había errores.
 export function enfocarPrimerError(form, errores) {

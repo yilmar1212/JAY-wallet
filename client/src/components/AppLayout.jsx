@@ -6,15 +6,18 @@ import { cerrarSesion, obtenerToken } from '../api';
 import { useT } from '../i18n';
 import './AppLayout.css';
 import '../styles/pantallas.css';
+import '../styles/cuotas.css';
 
 // Menú lateral (escritorio) y barra inferior (celular), como en los wireframes
 const lateral = [
   { ruta: '/', texto: 'nav.inicio', icono: 'inicio' },
   { ruta: '/deudores/nuevo', texto: 'nav.crearDeudor', icono: 'crear-deudor' },
   { ruta: '/deudores', texto: 'nav.deudores', icono: 'deudores' },
+  { ruta: '/recaudo', texto: 'nav.recaudo', icono: 'recaudo' },
   { ruta: '/historial', texto: 'nav.historial', icono: 'historial' },
   { ruta: '/estadistica', texto: 'nav.estadistica', icono: 'estadistica' },
   { ruta: '/proveedor', texto: 'nav.proveedor', icono: 'proveedor' },
+  { ruta: '/perfil', texto: 'nav.perfil', icono: 'perfil' },
 ];
 // En celular solo caben 4 secciones en la barra inferior
 const inferior = ['/', '/deudores', '/historial', '/estadistica'].map((r) => lateral.find((s) => s.ruta === r));

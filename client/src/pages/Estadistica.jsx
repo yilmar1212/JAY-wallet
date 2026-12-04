@@ -93,7 +93,40 @@ function Contenido({ e }) {
           )}
         </section>
       </div>
+
+      {/* Ganancia (pedido del profesor): intereses de las cuotas, esperados y ya cobrados */}
+      <Ganancia g={e.ganancia} />
     </>
+  );
+}
+
+function Ganancia({ g }) {
+  const t = useT();
+  if (!g) return null;
+  // Porcentaje de la ganancia esperada que ya se cobró
+  const pct = g.esperada > 0 ? Math.min(100, Math.round((g.cobrada / g.esperada) * 100)) : 0;
+  return (
+    <section className="tarjeta-caja relleno ganancia" aria-labelledby="titulo-ganancia">
+      <h2 id="titulo-ganancia">{t('est.ganancia')}</h2>
+      <p className="texto-debil">{t('est.gananciaDesc')}</p>
+      {g.esperada === 0 ? (
+        <p className="texto-debil">{t('est.sinGanancia')}</p>
+      ) : (
+        <>
+          <dl className="ganancia-cifras">
+            <div><dt>{t('est.gananciaEsperada')}</dt><dd className="monto">{pesos(g.esperada)}</dd></div>
+            <div><dt>{t('est.gananciaCobrada')}</dt><dd className="monto positivo">{pesos(g.cobrada)}</dd></div>
+            <div><dt>{t('est.gananciaPorCobrar')}</dt><dd className="monto">{pesos(g.por_cobrar)}</dd></div>
+          </dl>
+          <div className="progreso">
+            <span className="progreso-texto">{t('est.gananciaPct', { n: pct })}</span>
+            <div className="progreso-barra" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={t('est.gananciaCobrada')}>
+              <span style={{ width: `${pct}%` }} />
+            </div>
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 

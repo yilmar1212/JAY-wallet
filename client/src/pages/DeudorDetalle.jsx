@@ -3,9 +3,11 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import Icono from '../components/Icono';
 import { Encabezado, Estado, ErrorCarga, Esqueleto, AvisoExito, Campo, Dialogo, Mensaje } from '../components/Comunes';
 import { useApi, useDatos } from '../hooks/useApi';
+import { CamposPlan, SimulacionPlan, CuotasPrestamo, AvisarDeudor } from '../components/Cuotas';
 import {
-  pesos, fechaMedia, iniciales, estadoPrestamo, aNumero, hoyISO, enfocarPrimerError, diaSiguiente,
+  pesos, fechaMedia, iniciales, estadoPrestamo, aNumero, hoyISO, enfocarPrimerError, telefonoInternacional,
 } from '../utils/formato';
+import { PLAN_VACIO, erroresPlan, datosPlan, mensajeSaldo } from '../utils/plan';
 import { localeActual, useT } from '../i18n';
 
 // Pantalla 4 · Info deudor
@@ -57,6 +59,11 @@ function DeudorDetalle() {
             <Contacto icono="documento" etiqueta={t('det.documento')} valor={d.documento} />
           </ul>
 
+          {/* Avisarle por WhatsApp o SMS lo que debe (mensaje ya escrito) */}
+          {Number(d.saldo_pendiente) > 0 && (telefonoInternacional(d.telefono)
+            ? <AvisarDeudor telefono={d.telefono} mensaje={mensajeSaldo(t, d)} />
+            : <p className="texto-debil avisar-sin-telefono">{t('avisar.sinTelefono')}</p>)}
+
           {/* Si tiene préstamos activos el botón principal es Abonar; si no, Nuevo préstamo */}
           <div className="acciones-perfil">
             <Link to={`/deudores/${d.id}/editar`} className="btn btn-secundario">
@@ -90,7 +97,7 @@ function DeudorDetalle() {
             </Mensaje>
           )}
           <div className="lista-prestamos">
-            {prestamos.map((p) => <TarjetaPrestamo key={p.id} prestamo={p} />)}
+            {prestamos.map((p) => <TarjetaPrestamo key={p.id} prestamo={p} deudor={d} />)}
           </div>
         </section>
       </div>
@@ -116,13 +123,17 @@ function Contacto({ icono, etiqueta, valor, href }) {
   );
 }
 
-// Tarjeta con los datos de un préstamo, la barra de progreso de pago y sus abonos
-function TarjetaPrestamo({ prestamo: p }) {
+// Tarjeta con los datos de un préstamo, su plan de cuotas, la ganancia, la barra de progreso y sus abonos
+function TarjetaPrestamo({ prestamo: p, deudor }) {
   const monto = Number(p.monto);
   const abonado = Number(p.total_abonado);
-  // Porcentaje pagado, para la barra de progreso
-  const porcentaje = monto ? Math.round((abonado / monto) * 100) : 0;
+  // Con cuotas, lo que hay que pagar incluye los intereses: el avance se mide contra ese total
+  const totalPagar = Number(p.total_a_pagar ?? monto);
+  const pagado = totalPagar - Number(p.saldo_pendiente);
+  const porcentaje = totalPagar ? Math.round((pagado / totalPagar) * 100) : 0;
+  const [verCuotas, setVerCuotas] = useState(false);
   const t = useT();
+  const numeroCuotas = Number(p.numero_cuotas ?? 1);
   return (
     <article className="tarjeta-prestamo" aria-label={t('det.tarjeta', { monto: pesos(monto), fecha: fechaMedia(p.fecha_inicio) })}>
       <div className="prestamo-cabecera">
@@ -133,7 +144,16 @@ function TarjetaPrestamo({ prestamo: p }) {
         <div><dt>{t('det.interes')}</dt><dd>{t('comun.porcentajeMensual', { n: Number(p.tasa_interes).toLocaleString(localeActual()) })}</dd></div>
         <div><dt>{t('comun.fecha')}</dt><dd>{fechaMedia(p.fecha_inicio)}</dd></div>
         <div><dt>{t('comun.vence')}</dt><dd>{fechaMedia(p.fecha_vencimiento)}</dd></div>
+        {p.tipo_cuota && (
+          <div><dt>{t('plan.plan')}</dt><dd>{t(numeroCuotas === 1 ? 'plan.unaCuota' : 'plan.nCuotas', { n: numeroCuotas, frecuencia: t(`plan.frecPlural.${p.frecuencia}`) })} · {t(`plan.tipo.${p.tipo_cuota}`)}</dd></div>
+        )}
+        {p.estado === 'activo' && p.proximo_vencimiento && (
+          <div><dt>{t('plan.proximaCuota')}</dt><dd>{fechaMedia(p.proximo_vencimiento)}</dd></div>
+        )}
         <div><dt>{t('det.codeudor')}</dt><dd>{p.codeudor_nombre || t('det.sinCodeudor')}</dd></div>
+        <div><dt>{t('plan.totalPagar')}</dt><dd>{pesos(totalPagar)}</dd></div>
+        <div><dt>{t('plan.gananciaEsperada')}</dt><dd>{pesos(p.ganancia_esperada)}</dd></div>
+        <div><dt>{t('plan.gananciaCobrada')}</dt><dd>{pesos(p.ganancia_cobrada)}</dd></div>
         <div><dt>{t('det.abonado')}</dt><dd>{pesos(abonado)}</dd></div>
         <div className="saldo"><dt>{t('det.saldo')}</dt><dd>{pesos(p.saldo_pendiente)}</dd></div>
       </dl>
@@ -143,6 +163,11 @@ function TarjetaPrestamo({ prestamo: p }) {
           <span style={{ width: `${Math.min(porcentaje, 100)}%` }} />
         </div>
       </div>
+      {/* Tabla de amortización: se pide al backend solo cuando se abre. La key la vuelve a pedir tras un abono. */}
+      <details className="abonos" onToggle={(e) => setVerCuotas(e.currentTarget.open)}>
+        <summary>{t('plan.verAmortizacion')}</summary>
+        {verCuotas && <CuotasPrestamo key={p.saldo_pendiente} prestamoId={p.id} deudor={deudor} />}
+      </details>
       {/* Los abonos se despliegan al tocar (details/summary funciona con teclado y lector de pantalla) */}
       {p.abonos.length > 0 && (
         <details className="abonos">
@@ -221,6 +246,7 @@ function DialogoAbono({ prestamos, onCerrar, onListo }) {
           </Campo>
         )}
         <p className="saldo-dialogo">{t('ab.saldo')} <strong className="monto">{pesos(saldo)}</strong></p>
+        <p className="texto-debil">{t('ab.reparto')}</p>
         <Campo etiqueta={t('ab.monto')} name="monto" inputMode="numeric" prefijo="$" value={valores.monto}
           onChange={cambiar} error={errores.monto} autoComplete="off" autoFocus required />
         {/* Atajo: llena el monto con el saldo completo */}
@@ -238,7 +264,7 @@ function DialogoAbono({ prestamos, onCerrar, onListo }) {
 function DialogoPrestamo({ deudorId, onCerrar, onListo }) {
   const api = useApi();
   const cuerpoRef = useRef(null);
-  const [valores, setValores] = useState({ monto: '', tasa_interes: '', fecha_inicio: hoyISO(), fecha_vencimiento: '' });
+  const [valores, setValores] = useState({ monto: '', tasa_interes: '', fecha_inicio: hoyISO(), ...PLAN_VACIO });
   const t = useT();
   const [errores, setErrores] = useState({});
   const [errorGeneral, setErrorGeneral] = useState('');
@@ -249,17 +275,15 @@ function DialogoPrestamo({ deudorId, onCerrar, onListo }) {
     setErrores((er) => ({ ...er, [e.target.name]: '' }));
   };
 
-  // Valida monto, interés y fechas (regla de negocio 2: el vencimiento debe ser posterior al inicio)
+  // Valida monto, interés, fecha y el plan de pago (con pago único aplica la regla de negocio 2)
   const guardar = async (e) => {
     e.preventDefault();
     const monto = aNumero(valores.monto);
     const tasa = valores.tasa_interes === '' ? 0 : aNumero(valores.tasa_interes);
-    const er = {};
+    const er = { ...erroresPlan(valores, t) };
     if (!(monto > 0)) er.monto = t('comun.errMonto');
     if (!(tasa >= 0 && tasa <= 100)) er.tasa_interes = t('comun.errTasa');
     if (!valores.fecha_inicio) er.fecha_inicio = t('comun.errFechaInicio');
-    if (!valores.fecha_vencimiento) er.fecha_vencimiento = t('comun.errVence');
-    else if (valores.fecha_vencimiento <= valores.fecha_inicio) er.fecha_vencimiento = t('comun.errVencePosterior');
     setErrores(er);
     if (enfocarPrimerError(cuerpoRef.current?.closest('form'), er)) return;
 
@@ -268,7 +292,7 @@ function DialogoPrestamo({ deudorId, onCerrar, onListo }) {
     try {
       await api('/api/prestamos', {
         method: 'POST',
-        body: { deudor_id: deudorId, monto, tasa_interes: tasa, fecha_inicio: valores.fecha_inicio, fecha_vencimiento: valores.fecha_vencimiento },
+        body: { deudor_id: deudorId, monto, tasa_interes: tasa, fecha_inicio: valores.fecha_inicio, ...datosPlan(valores) },
       });
       onListo(t('pr.registrado'));
     } catch (err) {
@@ -295,12 +319,10 @@ function DialogoPrestamo({ deudorId, onCerrar, onListo }) {
           <Campo etiqueta={t('comun.interesMensual')} opcional name="tasa_interes" inputMode="decimal" sufijo="%" value={valores.tasa_interes}
             onChange={cambiar} error={errores.tasa_interes} autoComplete="off" />
         </div>
-        <div className="fila-campos">
-          <Campo etiqueta={t('comun.fechaPrestamo')} name="fecha_inicio" type="date" value={valores.fecha_inicio} onChange={cambiar}
-            error={errores.fecha_inicio} required />
-          <Campo etiqueta={t('comun.vence')} name="fecha_vencimiento" type="date" min={valores.fecha_inicio ? diaSiguiente(valores.fecha_inicio) : undefined} value={valores.fecha_vencimiento}
-            onChange={cambiar} error={errores.fecha_vencimiento} required />
-        </div>
+        <Campo etiqueta={t('comun.fechaPrestamo')} name="fecha_inicio" type="date" value={valores.fecha_inicio} onChange={cambiar}
+          error={errores.fecha_inicio} required />
+        <CamposPlan valores={valores} cambiar={cambiar} errores={errores} />
+        <SimulacionPlan valores={valores} />
       </div>
     </Dialogo>
   );

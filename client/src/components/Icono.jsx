@@ -29,6 +29,9 @@ const trazos = {
   flecha: <path d="M5 12h14M13 6l6 6-6 6" />,
   sol: <><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4" /></>,
   luna: <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />,
+  recaudo: <><ellipse cx="9" cy="6.5" rx="6" ry="2.5" /><path d="M3 6.5v5c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5v-5M3 11.5v5c0 1.4 2.7 2.5 6 2.5 1 0 2-.1 2.8-.3" /><circle cx="17.5" cy="16.5" r="4" /><path d="M17.5 14.5v2l1.3 1" /></>,
+  perfil: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="10" r="3" /><path d="M6.5 18.5c1.2-2.2 3.1-3.3 5.5-3.3s4.3 1.1 5.5 3.3" /></>,
+  mensaje: <><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1Z" /><path d="M8 10h8M8 13h5" /></>,
 };
 
 // Dibuja el ícono por nombre. Usa currentColor: toma el color del texto que lo rodea.

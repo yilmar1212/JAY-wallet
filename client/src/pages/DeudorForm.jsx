@@ -3,14 +3,16 @@ import { useNavigate, useParams } from 'react-router-dom';
 import Icono from '../components/Icono';
 import { Encabezado, Campo, Dialogo, ErrorCarga, Esqueleto } from '../components/Comunes';
 import { useApi, useDatos } from '../hooks/useApi';
-import { aNumero, hoyISO, enfocarPrimerError, diaSiguiente } from '../utils/formato';
+import { CamposPlan, SimulacionPlan } from '../components/Cuotas';
+import { aNumero, hoyISO, enfocarPrimerError } from '../utils/formato';
+import { PLAN_VACIO, erroresPlan, datosPlan } from '../utils/plan';
 import { useT } from '../i18n';
 
 const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Valores iniciales del formulario
 const VACIO = {
   nombre: '', documento: '', telefono: '', correo: '', direccion: '',
-  monto: '', tasa_interes: '', fecha_inicio: hoyISO(), fecha_vencimiento: '', codeudor_id: '',
+  monto: '', tasa_interes: '', fecha_inicio: hoyISO(), codeudor_id: '', ...PLAN_VACIO,
 };
 
 // Pantalla 5 · Crear deudor (también sirve para editar sus datos personales)
@@ -60,10 +62,7 @@ function DeudorForm() {
       const tasa = valores.tasa_interes === '' ? 0 : aNumero(valores.tasa_interes);
       if (!(tasa >= 0 && tasa <= 100)) er.tasa_interes = t('comun.errTasa');
       if (!valores.fecha_inicio) er.fecha_inicio = t('comun.errFechaInicio');
-      if (!valores.fecha_vencimiento) er.fecha_vencimiento = t('comun.errVence');
-      else if (valores.fecha_inicio && valores.fecha_vencimiento <= valores.fecha_inicio) {
-        er.fecha_vencimiento = t('comun.errVencePosterior');
-      }
+      Object.assign(er, erroresPlan(valores, t), er.monto ? { monto: er.monto } : {});
     }
     return er;
   };
@@ -92,7 +91,7 @@ function DeudorForm() {
             monto: aNumero(valores.monto),
             tasa_interes: valores.tasa_interes === '' ? 0 : aNumero(valores.tasa_interes),
             fecha_inicio: valores.fecha_inicio,
-            fecha_vencimiento: valores.fecha_vencimiento,
+            ...datosPlan(valores),
             codeudor_id: valores.codeudor_id || null,
           };
         }
@@ -174,12 +173,10 @@ function DeudorForm() {
                     <Campo etiqueta={t('comun.interesMensual')} opcional name="tasa_interes" inputMode="decimal" sufijo="%"
                       value={valores.tasa_interes} onChange={cambiar} error={errores.tasa_interes} placeholder="0" autoComplete="off" />
                   </div>
-                  <div className="fila-campos">
-                    <Campo etiqueta={t('comun.fechaPrestamo')} name="fecha_inicio" type="date" value={valores.fecha_inicio}
-                      onChange={cambiar} error={errores.fecha_inicio} required />
-                    <Campo etiqueta={t('comun.vence')} name="fecha_vencimiento" type="date" value={valores.fecha_vencimiento}
-                      min={valores.fecha_inicio ? diaSiguiente(valores.fecha_inicio) : undefined} onChange={cambiar} error={errores.fecha_vencimiento} required />
-                  </div>
+                  <Campo etiqueta={t('comun.fechaPrestamo')} name="fecha_inicio" type="date" value={valores.fecha_inicio}
+                    onChange={cambiar} error={errores.fecha_inicio} required />
+                  <CamposPlan valores={valores} cambiar={cambiar} errores={errores} />
+                  <SimulacionPlan valores={valores} />
                   <Campo as="select" etiqueta={t('det.codeudor')} opcional name="codeudor_id" value={valores.codeudor_id} onChange={cambiar}
                     ayuda={posiblesCodeudores.length ? t('form.codeudorAyuda') : t('form.codeudorSin')}
                     disabled={!posiblesCodeudores.length}>
