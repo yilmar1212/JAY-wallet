@@ -44,7 +44,7 @@ app.use('/api/deudores', deudorRoutes);
 app.use('/api/prestamos', prestamoRoutes);
 app.use('/api/proveedores', proveedorRoutes);
 app.use('/api/tasas', tasaRoutes); // API externa: tasas de cambio
-app.use('/api', reporteRoutes); // /api/estadisticas y /api/historial
+app.use('/api', reporteRoutes); // /api/estadisticas, /api/historial y /api/recaudo
 
 // En las pruebas automatizadas (Jest) no se enciende el servidor: Supertest usa la app directamente
 if (process.env.NODE_ENV !== 'test') {

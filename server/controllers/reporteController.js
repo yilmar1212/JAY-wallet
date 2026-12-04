@@ -1,5 +1,7 @@
 import pool from '../db/db.js';
 import { responderError, ErrorNegocio } from './prestamoController.js';
+import { fechaValida, hoyISO } from '../utils/validaciones.js';
+import { resumirRecaudo } from '../utils/recaudo.js';
 
 // GET /api/estadisticas
 // "Me deben" = saldo pendiente de los préstamos activos (capital + intereses de las cuotas que faltan).
@@ -19,7 +21,9 @@ export const obtenerEstadisticas = async (req, res) => {
          COUNT(*) FILTER (WHERE vencido)::int                                 AS en_mora,
          COUNT(*) FILTER (WHERE estado = 'pagado')::int                       AS pagados,
          COUNT(DISTINCT deudor_id) FILTER (WHERE estado = 'activo')::int      AS deudores_activos,
-         COALESCE(SUM(total_abonado) FILTER (WHERE estado <> 'anulado'), 0)   AS total_recuperado
+         COALESCE(SUM(total_abonado) FILTER (WHERE estado <> 'anulado'), 0)   AS total_recuperado,
+         COALESCE(SUM(ganancia_esperada) FILTER (WHERE estado <> 'anulado'), 0) AS ganancia_esperada,
+         COALESCE(SUM(ganancia_cobrada) FILTER (WHERE estado <> 'anulado'), 0)  AS ganancia_cobrada
        FROM v_prestamos_saldo
        WHERE usuario_id = $1`,
       [usuarioId]
@@ -50,6 +54,12 @@ export const obtenerEstadisticas = async (req, res) => {
         },
         deudores_activos: p.deudores_activos,
         total_recuperado: Number(p.total_recuperado),
+        // Ganancia = intereses de las cuotas (los préstamos anulados no cuentan)
+        ganancia: {
+          esperada: Number(p.ganancia_esperada),
+          cobrada: Number(p.ganancia_cobrada),
+          por_cobrar: (Math.round(Number(p.ganancia_esperada) * 100) - Math.round(Number(p.ganancia_cobrada) * 100)) / 100,
+        },
       },
     });
   } catch (error) {
@@ -96,5 +106,54 @@ export const obtenerHistorial = async (req, res) => {
     res.json({ ok: true, mes, movimientos: rows });
   } catch (error) {
     responderError(res, error, 'Error al obtener el historial');
+  }
+};
+
+// Consulta el recaudo de un usuario en una fecha ('AAAA-MM-DD').
+// Se exporta para reutilizarla en el SMS diario del prestamista.
+// Lo que falta por cobrar es el estado actual de las cuotas (no una foto del pasado).
+export async function consultarRecaudo(db, usuarioId, fecha) {
+  const [porCobrar, cobrado, programado] = await Promise.all([
+    db.query(
+      `SELECT c.id AS cuota_id, c.numero, c.fecha_vencimiento, c.valor_cuota, c.valor_pagado,
+              c.valor_cuota - c.valor_pagado AS pendiente,
+              p.id AS prestamo_id, p.numero_cuotas, d.id AS deudor_id, d.nombre, d.telefono
+       FROM cuotas c
+       JOIN prestamos p ON p.id = c.prestamo_id
+       JOIN deudores d  ON d.id = p.deudor_id
+       WHERE p.usuario_id = $1 AND p.estado = 'activo'
+         AND c.valor_pagado < c.valor_cuota AND c.fecha_vencimiento <= $2
+       ORDER BY c.fecha_vencimiento, d.nombre, c.numero`,
+      [usuarioId, fecha]
+    ),
+    db.query(
+      `SELECT a.id, a.monto, a.fecha, a.nota, p.id AS prestamo_id, d.id AS deudor_id, d.nombre
+       FROM abonos a
+       JOIN prestamos p ON p.id = a.prestamo_id
+       JOIN deudores d  ON d.id = p.deudor_id
+       WHERE p.usuario_id = $1 AND p.estado <> 'anulado' AND a.fecha = $2
+       ORDER BY a.id`,
+      [usuarioId, fecha]
+    ),
+    db.query(
+      `SELECT COUNT(*)::int AS cuotas, COALESCE(SUM(c.valor_cuota), 0) AS total
+       FROM cuotas c JOIN prestamos p ON p.id = c.prestamo_id
+       WHERE p.usuario_id = $1 AND p.estado <> 'anulado' AND c.fecha_vencimiento = $2`,
+      [usuarioId, fecha]
+    ),
+  ]);
+  return resumirRecaudo({ porCobrar: porCobrar.rows, cobrado: cobrado.rows, programado: programado.rows[0] }, fecha);
+}
+
+// GET /api/recaudo?fecha=AAAA-MM-DD  (sin fecha = hoy)
+// Recaudo del día: cuotas por cobrar (del día y atrasadas), abonos recibidos y totales.
+export const obtenerRecaudo = async (req, res) => {
+  try {
+    const fecha = req.query.fecha || hoyISO();
+    if (!fechaValida(fecha)) throw new ErrorNegocio('La fecha debe tener el formato AAAA-MM-DD');
+    const recaudo = await consultarRecaudo(pool, req.usuario.id, fecha);
+    res.json({ ok: true, ...recaudo });
+  } catch (error) {
+    responderError(res, error, 'Error al obtener el recaudo del día');
   }
 };

@@ -173,7 +173,7 @@ export const obtenerCuotas = async (req, res) => {
     const prestamo = await pool.query(
       `SELECT id, deudor_id, monto, tasa_interes, tipo_cuota, frecuencia, numero_cuotas, fecha_inicio, fecha_vencimiento,
               estado, total_abonado, total_a_pagar, saldo_pendiente, saldo_capital, proximo_vencimiento,
-              cuotas_vencidas, vencido
+              cuotas_vencidas, vencido, ganancia_esperada, ganancia_cobrada
        FROM v_prestamos_saldo WHERE id = $1 AND usuario_id = $2`,
       [prestamoId, usuarioId]
     );

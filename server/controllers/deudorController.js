@@ -129,7 +129,7 @@ export const obtenerDeudor = async (req, res) => {
       `SELECT p.id, p.monto, p.tasa_interes, p.fecha_inicio, p.fecha_vencimiento, p.estado, p.notas,
               p.total_abonado, p.saldo_pendiente, p.vencido,
               p.tipo_cuota, p.frecuencia, p.numero_cuotas, p.total_a_pagar, p.saldo_capital,
-              p.proximo_vencimiento, p.cuotas_vencidas,
+              p.proximo_vencimiento, p.cuotas_vencidas, p.ganancia_esperada, p.ganancia_cobrada,
               p.codeudor_id, c.nombre AS codeudor_nombre
        FROM v_prestamos_saldo p
        LEFT JOIN deudores c ON c.id = p.codeudor_id
