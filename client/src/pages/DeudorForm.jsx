@@ -3,17 +3,14 @@ import { useNavigate, useParams } from 'react-router-dom';
 import Icono from '../components/Icono';
 import { Encabezado, Campo, Dialogo, ErrorCarga, Esqueleto } from '../components/Comunes';
 import { useApi, useDatos } from '../hooks/useApi';
-import { CamposPlan, SimulacionPlan } from '../components/Cuotas';
-import { CamposCodeudor } from '../components/Codeudor';
-import { aNumero, hoyISO, enfocarPrimerError, telefonoValido, correoValido } from '../utils/formato';
-import { PLAN_VACIO, erroresPlan, datosPlan } from '../utils/plan';
-import { CODEUDOR_VACIO, erroresCodeudor, datosCodeudor } from '../utils/codeudor';
+import { aNumero, hoyISO, enfocarPrimerError, diaSiguiente } from '../utils/formato';
 import { useT } from '../i18n';
 
+const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Valores iniciales del formulario
 const VACIO = {
   nombre: '', documento: '', telefono: '', correo: '', direccion: '',
-  monto: '', tasa_interes: '', fecha_inicio: hoyISO(), ...PLAN_VACIO, ...CODEUDOR_VACIO,
+  monto: '', tasa_interes: '', fecha_inicio: hoyISO(), fecha_vencimiento: '', codeudor_id: '',
 };
 
 // Pantalla 5 · Crear deudor (también sirve para editar sus datos personales)
@@ -37,8 +34,6 @@ function DeudorForm() {
 
   // Al editar, llenamos el formulario cuando llegan los datos
   const [cargadoId, setCargadoId] = useState(null);
-  // Para elegir codeudor se usan los deudores ya registrados (solo al crear)
-  const posiblesCodeudores = edicion ? [] : (datos?.deudores ?? []);
   if (edicion && datos?.deudor && cargadoId !== datos.deudor.id) {
     const d = datos.deudor;
     setCargadoId(d.id);
@@ -51,25 +46,24 @@ function DeudorForm() {
     if (errores[name]) setErrores((er) => ({ ...er, [name]: '' }));
   };
 
-  // Validación en el navegador; devuelve un objeto { campo: mensaje } con los errores.
-  // Todos los datos personales son obligatorios (también al editar un deudor antiguo que no los tenía).
+  // Validación en el navegador; devuelve un objeto { campo: mensaje } con los errores
   const validar = () => {
     const er = {};
     if (!valores.nombre.trim()) er.nombre = t('form.errNombre');
-    if (!valores.telefono.trim()) er.telefono = t('form.errTelefonoFalta');
-    else if (!telefonoValido(valores.telefono)) er.telefono = t('form.errTelefono');
-    if (!valores.documento.trim()) er.documento = t('form.errDocumento');
-    if (!valores.direccion.trim()) er.direccion = t('form.errDireccion');
-    if (!valores.correo.trim()) er.correo = t('form.errCorreoFalta');
-    else if (!correoValido(valores.correo)) er.correo = t('form.errCorreo');
+    if (valores.telefono.trim() && !/^[\d\s+()-]{7,}$/.test(valores.telefono.trim())) {
+      er.telefono = t('form.errTelefono');
+    }
+    if (valores.correo.trim() && !CORREO.test(valores.correo.trim())) er.correo = t('form.errCorreo');
     if (!edicion && conPrestamo) {
       const monto = aNumero(valores.monto);
       if (!(monto > 0)) er.monto = t('comun.errMonto');
       const tasa = valores.tasa_interes === '' ? 0 : aNumero(valores.tasa_interes);
       if (!(tasa >= 0 && tasa <= 100)) er.tasa_interes = t('comun.errTasa');
       if (!valores.fecha_inicio) er.fecha_inicio = t('comun.errFechaInicio');
-      Object.assign(er, erroresPlan(valores, t), er.monto ? { monto: er.monto } : {});
-      Object.assign(er, erroresCodeudor(valores, posiblesCodeudores, t));
+      if (!valores.fecha_vencimiento) er.fecha_vencimiento = t('comun.errVence');
+      else if (valores.fecha_inicio && valores.fecha_vencimiento <= valores.fecha_inicio) {
+        er.fecha_vencimiento = t('comun.errVencePosterior');
+      }
     }
     return er;
   };
@@ -98,8 +92,8 @@ function DeudorForm() {
             monto: aNumero(valores.monto),
             tasa_interes: valores.tasa_interes === '' ? 0 : aNumero(valores.tasa_interes),
             fecha_inicio: valores.fecha_inicio,
-            ...datosPlan(valores),
-            ...datosCodeudor(valores, posiblesCodeudores),
+            fecha_vencimiento: valores.fecha_vencimiento,
+            codeudor_id: valores.codeudor_id || null,
           };
         }
         const r = await api('/api/deudores', { method: 'POST', body });
@@ -133,6 +127,8 @@ function DeudorForm() {
   if (cargando) return (<><Encabezado titulo={titulo} volver={volver} /><div className="contenido"><Esqueleto filas={4} alto={60} /></div></>);
   if (error) return (<><Encabezado titulo={titulo} volver={volver} /><div className="contenido"><ErrorCarga error={error} onReintentar={recargar} /></div></>);
 
+  // Para elegir codeudor se usan los demás deudores ya registrados
+  const posiblesCodeudores = edicion ? [] : datos.deudores;
 
   return (
     <>
@@ -151,15 +147,15 @@ function DeudorForm() {
             <Campo etiqueta={t('form.nombre')} name="nombre" value={valores.nombre} onChange={cambiar} error={errores.nombre}
               placeholder={t('form.nombrePh')} autoComplete="off" required />
             <div className="fila-campos">
-              <Campo etiqueta={t('det.telefono')} name="telefono" type="tel" inputMode="tel" value={valores.telefono}
-                onChange={cambiar} error={errores.telefono} placeholder="300 000 0000" autoComplete="off" required />
-              <Campo etiqueta={t('det.documento')} name="documento" inputMode="numeric" value={valores.documento}
-                onChange={cambiar} error={errores.documento} autoComplete="off" required />
+              <Campo etiqueta={t('det.telefono')} opcional name="telefono" type="tel" inputMode="tel" value={valores.telefono}
+                onChange={cambiar} error={errores.telefono} placeholder="300 000 0000" autoComplete="off" />
+              <Campo etiqueta={t('det.documento')} opcional name="documento" inputMode="numeric" value={valores.documento}
+                onChange={cambiar} error={errores.documento} autoComplete="off" />
             </div>
-            <Campo etiqueta={t('det.direccion')} name="direccion" value={valores.direccion} onChange={cambiar}
-              error={errores.direccion} placeholder={t('form.direccionPh')} autoComplete="off" required />
-            <Campo etiqueta={t('det.correo')} name="correo" type="email" value={valores.correo} onChange={cambiar}
-              error={errores.correo} placeholder="correo@ejemplo.com" autoComplete="off" required />
+            <Campo etiqueta={t('det.direccion')} opcional name="direccion" value={valores.direccion} onChange={cambiar}
+              placeholder={t('form.direccionPh')} autoComplete="off" />
+            <Campo etiqueta={t('det.correo')} opcional name="correo" type="email" value={valores.correo} onChange={cambiar}
+              error={errores.correo} placeholder="correo@ejemplo.com" autoComplete="off" />
           </fieldset>
 
           {/* Préstamo inicial: solo al crear */}
@@ -178,11 +174,18 @@ function DeudorForm() {
                     <Campo etiqueta={t('comun.interesMensual')} opcional name="tasa_interes" inputMode="decimal" sufijo="%"
                       value={valores.tasa_interes} onChange={cambiar} error={errores.tasa_interes} placeholder="0" autoComplete="off" />
                   </div>
-                  <Campo etiqueta={t('comun.fechaPrestamo')} name="fecha_inicio" type="date" value={valores.fecha_inicio}
-                    onChange={cambiar} error={errores.fecha_inicio} required />
-                  <CamposPlan valores={valores} cambiar={cambiar} errores={errores} />
-                  <SimulacionPlan valores={valores} />
-                  <CamposCodeudor valores={valores} cambiar={cambiar} errores={errores} candidatos={posiblesCodeudores} />
+                  <div className="fila-campos">
+                    <Campo etiqueta={t('comun.fechaPrestamo')} name="fecha_inicio" type="date" value={valores.fecha_inicio}
+                      onChange={cambiar} error={errores.fecha_inicio} required />
+                    <Campo etiqueta={t('comun.vence')} name="fecha_vencimiento" type="date" value={valores.fecha_vencimiento}
+                      min={valores.fecha_inicio ? diaSiguiente(valores.fecha_inicio) : undefined} onChange={cambiar} error={errores.fecha_vencimiento} required />
+                  </div>
+                  <Campo as="select" etiqueta={t('det.codeudor')} opcional name="codeudor_id" value={valores.codeudor_id} onChange={cambiar}
+                    ayuda={posiblesCodeudores.length ? t('form.codeudorAyuda') : t('form.codeudorSin')}
+                    disabled={!posiblesCodeudores.length}>
+                    <option value="">{t('det.sinCodeudor')}</option>
+                    {posiblesCodeudores.map((d) => <option key={d.id} value={d.id}>{d.nombre}</option>)}
+                  </Campo>
                 </>
               )}
             </fieldset>

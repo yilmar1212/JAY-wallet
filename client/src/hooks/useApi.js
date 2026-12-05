@@ -20,8 +20,7 @@ export function useApi() {
   }, [navigate]);
 }
 
-// Carga datos de una ruta GET y expone { datos, cargando, error, recargar }.
-// Con ruta null no pide nada (sirve para consultas que solo a veces hacen falta).
+// Carga datos de una ruta GET y expone { datos, cargando, error, recargar }
 export function useDatos(ruta) {
   const api = useApi();
   const [estado, setEstado] = useState({ datos: null, cargando: true, error: '' });
@@ -29,7 +28,6 @@ export function useDatos(ruta) {
 
   // 'vigente' evita guardar la respuesta si la persona ya cambió de pantalla antes de que llegara
   useEffect(() => {
-    if (!ruta) return undefined;
     let vigente = true;
     api(ruta)
       .then((datos) => vigente && setEstado({ datos, cargando: false, error: '' }))
@@ -43,6 +41,5 @@ export function useDatos(ruta) {
     setVersion((v) => v + 1);
   }, []);
 
-  if (!ruta) return { datos: null, cargando: false, error: '', recargar };
   return { ...estado, recargar };
 }

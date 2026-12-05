@@ -156,43 +156,14 @@
   background: var(--fondo); border-top: 1px solid var(--borde);
   padding-bottom: env(safe-area-inset-bottom);
 }
-.inferior ul { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.inferior ul { display: grid; grid-template-columns: repeat(4, 1fr); }
 .inferior .nav-item {
   flex-direction: column; gap: .15rem; justify-content: center;
-  min-height: 60px; padding: .4rem .15rem; border-radius: 0;
-  font-size: .72rem; line-height: 1.2; color: var(--texto-debil) !important; text-align: center; overflow-wrap: anywhere;
+  min-height: 60px; padding: .4rem .2rem; border-radius: 0;
+  font-size: .75rem; color: var(--texto-debil) !important; text-align: center;
 }
-/* "Más" se marca activo si la pantalla actual es una de sus opciones */
-.inferior .nav-item[aria-current='page'], .inferior .nav-item.activo { color: var(--acento) !important; font-weight: 700; }
-.inferior .nav-item[aria-current='page'] .icono,
-.inferior .nav-item.activo .icono { background: var(--marca-clara); border-radius: 8px; width: 2.25rem; padding: 1px 6px; }
-.inferior .nav-item[aria-expanded='true'] { color: var(--acento) !important; }
-
-/* ---------- Hoja inferior de "Más" (solo celular) ---------- */
-/* <dialog> modal pegado abajo, de todo el ancho; hereda los colores de .app (funciona en modo oscuro) */
-.hoja-mas {
-  inset: auto 0 0 0; margin: 0; width: 100%; max-width: 100%; max-height: 85svh;
-  padding: 0; border: 0; border-radius: 18px 18px 0 0;
-  background: var(--fondo); color: var(--texto); font-family: var(--f-cuerpo);
-  box-shadow: 0 -10px 40px rgb(0 0 0 / .25);
-}
-.hoja-mas[open] { animation: hoja-subir .2s ease-out; }
-.hoja-mas::backdrop { background: rgb(15 31 46 / .55); }
-@keyframes hoja-subir { from { transform: translateY(100%); } to { transform: none; } }
-.hoja-contenido { display: grid; gap: .5rem; padding: .5rem 1rem calc(1rem + env(safe-area-inset-bottom)); }
-.hoja-agarre { justify-self: center; width: 2.5rem; height: 4px; border-radius: 999px; background: var(--borde-fuerte); }
-.hoja-cabecera { display: flex; align-items: center; justify-content: space-between; }
-.app .hoja-cabecera h2 { font-size: 1.1rem; }
-.hoja-mas ul { display: grid; gap: .25rem; }
-.hoja-mas .nav-item { min-height: 52px; font-size: 1rem; color: var(--texto) !important; }
-.hoja-mas .nav-item .icono { color: var(--acento); }
-.hoja-mas .nav-item:hover { background: var(--relleno); }
-.hoja-mas .nav-item[aria-current='page'] { background: var(--marca-clara); color: var(--sobre-clara) !important; font-weight: 700; }
-/* Cerrar sesión: en rojo y separado de las secciones */
-.hoja-mas .salir-hoja { margin-top: .25rem; border-top: 1px solid var(--borde); border-radius: 0 0 10px 10px; padding-top: .8rem; color: var(--mora) !important; font-weight: 600; }
-.hoja-mas .salir-hoja .icono { color: var(--mora); }
-.hoja-mas .salir-hoja:hover { background: var(--mora-bg); }
-@media (min-width: 900px) { .hoja-mas { display: none; } }
+.inferior .nav-item[aria-current='page'] { color: var(--acento) !important; font-weight: 700; }
+.inferior .nav-item[aria-current='page'] .icono { background: var(--marca-clara); border-radius: 8px; width: 2.25rem; padding: 1px 6px; }
 
 /* ---------- Encabezado de pantalla ---------- */
 .encabezado {
