@@ -40,11 +40,16 @@ export function datosPlan(v) {
   return { tipo_cuota: v.tipo_cuota, frecuencia: v.frecuencia, numero_cuotas: numeroCuotas(v) };
 }
 
-// Datos para simular el plan, o null si todavía faltan datos o no son válidos (no se simula)
+// Datos para simular el plan (o el pago único), o null si todavía faltan datos o no son válidos (no se simula)
 export function datosSimulacion(v) {
-  if (v.forma_pago !== 'cuotas') return null;
   const monto = aNumero(v.monto);
   const tasa = v.tasa_interes === '' ? 0 : aNumero(v.tasa_interes);
+  if (v.forma_pago === 'unico') {
+    // Pago único: el backend cobra el interés de los días entre el préstamo y el vencimiento
+    if (!(monto > 0) || !(tasa >= 0 && tasa <= 100) || !v.fecha_inicio || !v.fecha_vencimiento) return null;
+    if (v.fecha_vencimiento <= v.fecha_inicio) return null;
+    return { monto, tasa_interes: tasa, fecha_inicio: v.fecha_inicio, fecha_vencimiento: v.fecha_vencimiento };
+  }
   const n = numeroCuotas(v);
   if (!(monto > 0) || !Number.isInteger(monto) || !(tasa >= 0 && tasa <= 100) || !cuotasValidas(n) || !v.fecha_inicio) return null;
   return { monto, tasa_interes: tasa, fecha_inicio: v.fecha_inicio, tipo_cuota: v.tipo_cuota, frecuencia: v.frecuencia, numero_cuotas: n };

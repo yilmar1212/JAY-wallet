@@ -28,11 +28,39 @@ describe('generarCuotas · tipos de cuota', () => {
     expect(cuotas[2].saldo_capital_despues).toBe(0);
   });
 
-  test('solo_capital: 900.000 al 3 % en 3 cuotas -> 300.000 cada una, sin interés', () => {
-    const cuotas = generarCuotas({ ...base, monto: 900000, tasaMensual: 3, tipoCuota: 'solo_capital', numeroCuotas: 3 });
+  test('solo_capital: 800.000 al 10 % mensual en 1 cuota -> 880.000 (capital 800.000 + interés 80.000)', () => {
+    const cuotas = generarCuotas({ ...base, monto: 800000, tasaMensual: 10, tipoCuota: 'solo_capital', numeroCuotas: 1 });
+    expect(cuotas).toEqual([{
+      numero: 1, fecha_vencimiento: '2026-02-15', valor_cuota: 880000,
+      interes: 80000, capital: 800000, saldo_capital_despues: 0,
+    }]);
+  });
+
+  test('solo_capital: 900.000 al 5 % en 3 cuotas -> 300.000, 300.000 y 390.000 (interés al final)', () => {
+    const cuotas = generarCuotas({ ...base, monto: 900000, tasaMensual: 5, tipoCuota: 'solo_capital', numeroCuotas: 3 });
+    expect(cuotas.map((c) => c.valor_cuota)).toEqual([300000, 300000, 390000]);
+    expect(cuotas.map((c) => c.capital)).toEqual([300000, 300000, 300000]);
+    // Interés sobre el saldo al inicio de cada periodo (45.000 + 30.000 + 15.000), todo en la última cuota
+    expect(cuotas.map((c) => c.interes)).toEqual([0, 0, 90000]);
+    expect(cuotas.map((c) => c.saldo_capital_despues)).toEqual([600000, 300000, 0]);
+  });
+
+  test('solo_capital con tasa 0: 900.000 en 3 cuotas -> 300.000 cada una, sin interés', () => {
+    const cuotas = generarCuotas({ ...base, monto: 900000, tasaMensual: 0, tipoCuota: 'solo_capital', numeroCuotas: 3 });
     expect(cuotas.map((c) => c.valor_cuota)).toEqual([300000, 300000, 300000]);
     expect(cuotas.every((c) => c.interes === 0)).toBe(true);
-    expect(cuotas.map((c) => c.saldo_capital_despues)).toEqual([600000, 300000, 0]);
+  });
+
+  test('solo_capital: redondeo a pesos con ajuste del capital en la última y tasa por periodo', () => {
+    // 1.000.000 al 3 % mensual, quincenal (1,5 % por periodo), 3 cuotas: capital 333.333 + 333.333 + 333.334
+    const cuotas = generarCuotas({
+      ...base, monto: 1000000, tasaMensual: 3, tipoCuota: 'solo_capital', frecuencia: 'quincenal', numeroCuotas: 3,
+    });
+    expect(cuotas.map((c) => c.capital)).toEqual([333333, 333333, 333334]);
+    // 15.000 + 10.000,005 + 5.000,01 = 30.000,015 -> 30.000
+    expect(cuotas.map((c) => c.interes)).toEqual([0, 0, 30000]);
+    expect(cuotas[2].valor_cuota).toBe(363334);
+    expect(sumaCapital(cuotas)).toBe(1000000);
   });
 
   test('tasa 0 con interes_capital: 300.000 en 3 cuotas de 100.000', () => {

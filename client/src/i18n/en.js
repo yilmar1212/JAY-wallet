@@ -324,14 +324,14 @@ const en = {
   'plan.forma.cuotas': 'Installments',
   'plan.forma.cuotasDesc': 'Installments every day, week, two weeks or month.',
   'plan.forma.unico': 'Single payment',
-  'plan.forma.unicoDesc': 'Pays everything on one date, no interest in the plan.',
+  'plan.forma.unicoDesc': 'Pay everything on one date: the amount plus the interest for the days of the loan.',
   'plan.tipo': 'Installment type',
   'plan.tipo.interes_capital': 'Interest + principal',
   'plan.tipo.solo_interes': 'Interest only',
   'plan.tipo.solo_capital': 'Principal only',
   'plan.tipo.interes_capitalDesc': 'Fixed installment: each one pays interest and part of the principal (amortization).',
   'plan.tipo.solo_interesDesc': 'Each installment pays only interest; the full principal is paid in the last one.',
-  'plan.tipo.solo_capitalDesc': 'The principal is split into equal parts, with no interest.',
+  'plan.tipo.solo_capitalDesc': 'Principal only: you pay the principal in equal installments and the interest at the end.',
   'plan.frecuencia': 'How often do you collect?',
   'plan.frec.diaria': 'Daily',
   'plan.frec.semanal': 'Weekly',
@@ -477,6 +477,20 @@ const en = {
   'det.eliminando': 'Deleting…',
   'det.eliminado': '{nombre} was deleted.',
   'det.noEliminar': "It can't be deleted because it has registered loans. This keeps its history.",
+
+  // Mobile bottom bar: "More"
+  'nav.recaudoCorto': 'Collect',
+  'nav.mas': 'More',
+  'nav.masTitulo': 'More options',
+  'nav.seccionActual': ' (you are here)',
+
+  // Single payment with interest by days
+  'plan.completaDatosUnico': 'Enter the amount and the due date to see how much will be paid.',
+  'plan.unicoTotal': 'Total to pay on {fecha}',
+  'plan.unicoDias': 'A single payment with {dias} days of interest',
+  'plan.unicoUnDia': 'A single payment with 1 day of interest',
+  'plan.unicoCapital': 'Principal lent',
+  'plan.resumenUnicoSr': 'Single payment: total to pay {total} on {fecha}, with {ganancia} of interest for {dias} days.',
 };
 
 export default en;

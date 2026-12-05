@@ -34,7 +34,7 @@ function calcularPlan(datos) {
   const { monto, tasa, fechaInicio } = datosBase(datos);
   if (!Number.isInteger(monto)) throw new ErrorNegocio('Con plan de cuotas el monto debe ser en pesos enteros');
 
-  const tipoCuota = tieneValor(datos.tipo_cuota) ? datos.tipo_cuota : 'solo_capital';
+  const tipoCuota = tieneValor(datos.tipo_cuota) ? datos.tipo_cuota : 'interes_capital';
   const frecuencia = tieneValor(datos.frecuencia) ? datos.frecuencia : 'mensual';
   const numeroCuotas = tieneValor(datos.numero_cuotas) ? Number(datos.numero_cuotas) : 1;
 
@@ -50,7 +50,12 @@ function calcularPlan(datos) {
   };
 }
 
-// Préstamo sin plan: una sola cuota por el capital en la fecha de vencimiento que elige el usuario
+// Días entre dos fechas 'AAAA-MM-DD' (en UTC, sin problemas de horario)
+const diasEntre = (desde, hasta) => Math.round((Date.parse(`${hasta}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 86400000);
+
+// Préstamo sin plan: una sola cuota en la fecha de vencimiento que elige el usuario.
+// Cobra el interés de los días del préstamo: monto × tasa mensual × días / 30, redondeado a pesos.
+// Ej.: 800.000 al 10 % mensual por 30 días -> 880.000 (interés 80.000). Con tasa 0 es solo el monto.
 function calcularPagoUnico(datos) {
   const { monto, tasa, fechaInicio } = datosBase(datos);
   if (!fechaValida(datos.fecha_vencimiento)) throw new ErrorNegocio('La fecha de vencimiento no es válida');
@@ -61,12 +66,14 @@ function calcularPagoUnico(datos) {
   if (datos.fecha_vencimiento === fechaInicio) {
     throw new ErrorNegocio('La fecha de vencimiento debe ser posterior a la fecha de inicio, no pueden ser el mismo día');
   }
+  const dias = diasEntre(fechaInicio, datos.fecha_vencimiento);
+  const interes = Math.round((monto * tasa * dias) / (100 * 30));
   return {
-    monto, tasa, fechaInicio, tipoCuota: 'solo_capital', frecuencia: 'mensual', numeroCuotas: 1,
+    monto, tasa, fechaInicio, tipoCuota: 'solo_capital', frecuencia: 'mensual', numeroCuotas: 1, dias,
     fechaVencimiento: datos.fecha_vencimiento,
     cuotas: [{
       numero: 1, fecha_vencimiento: datos.fecha_vencimiento,
-      valor_cuota: monto, interes: 0, capital: monto, saldo_capital_despues: 0,
+      valor_cuota: monto + interes, interes, capital: monto, saldo_capital_despues: 0,
     }],
   };
 }
@@ -197,11 +204,14 @@ export const crearPrestamo = async (req, res) => {
   }
 };
 
-// POST /api/prestamos/simular-cuotas  { monto, tasa_interes, tipo_cuota, frecuencia, numero_cuotas, fecha_inicio }
+// POST /api/prestamos/simular-cuotas
+//   plan de cuotas: { monto, tasa_interes, tipo_cuota, frecuencia, numero_cuotas, fecha_inicio }
+//   pago único:     { monto, tasa_interes, fecha_inicio, fecha_vencimiento }  (sin campos de plan; el resumen trae "dias")
 // Calcula el plan sin guardar nada, para mostrarlo antes de confirmar el préstamo.
 export const simularCuotas = (req, res) => {
   try {
-    const plan = calcularPlan(req.body);
+    const unico = !pidePlan(req.body) && tieneValor(req.body.fecha_vencimiento);
+    const plan = unico ? calcularPagoUnico(req.body) : calcularPlan(req.body);
     const total = plan.cuotas.reduce((s, c) => s + c.valor_cuota, 0);
     res.json({
       ok: true,
@@ -211,6 +221,7 @@ export const simularCuotas = (req, res) => {
         total_a_pagar: total,
         total_interes: total - plan.monto,
         fecha_vencimiento: plan.fechaVencimiento,
+        ...(unico ? { dias: plan.dias } : {}),
       },
     });
   } catch (error) {

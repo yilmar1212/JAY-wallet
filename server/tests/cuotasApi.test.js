@@ -24,6 +24,63 @@ describe('POST /api/prestamos/simular-cuotas', () => {
     expect(seEjecuto('')).toBe(false);
   });
 
+  test('solo_capital: el interés acumulado va en la última cuota y se refleja en el total y la ganancia', async () => {
+    reiniciarBd(() => ({ rows: [], rowCount: 0 }));
+    const res = await simular({
+      monto: 900000, tasa_interes: 5, tipo_cuota: 'solo_capital', frecuencia: 'mensual',
+      numero_cuotas: 3, fecha_inicio: '2026-12-01',
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.cuotas.map((c) => c.valor_cuota)).toEqual([300000, 300000, 390000]);
+    expect(res.body.cuotas.map((c) => c.interes)).toEqual([0, 0, 90000]);
+    expect(res.body.resumen).toEqual({
+      monto: 900000, total_a_pagar: 990000, total_interes: 90000, fecha_vencimiento: '2027-03-01',
+    });
+  });
+
+  test('solo_capital al crear el préstamo: las cuotas guardadas llevan el interés en la última', async () => {
+    reiniciarBd((sql, params) => {
+      if (sql.includes('SELECT id, telefono, direccion FROM deudores')) {
+        return { rows: [{ id: 8, telefono: '3005551234', direccion: 'Calle 1' }], rowCount: 1 };
+      }
+      if (sql.includes('FROM deudores')) return { rows: [{}], rowCount: 1 };
+      if (sql.includes('INSERT INTO prestamos')) return { rows: [{ id: 1, monto: params[3] }], rowCount: 1 };
+      return { rows: [], rowCount: 0 };
+    });
+    const res = await request(app).post('/api/prestamos').set('Authorization', tokenDePrueba()).send({
+      deudor_id: 7, codeudor_id: 8, monto: 800000, tasa_interes: 10, tipo_cuota: 'solo_capital',
+      frecuencia: 'mensual', numero_cuotas: 1, fecha_inicio: '2026-12-01',
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.prestamo.cuotas).toEqual([expect.objectContaining({ valor_cuota: 880000, interes: 80000, capital: 800000 })]);
+  });
+
+  test('pago único: simula una cuota con el interés de los días y lo refleja en el total y la ganancia', async () => {
+    reiniciarBd(() => ({ rows: [], rowCount: 0 }));
+    const res = await simular({ monto: 800000, tasa_interes: 10, fecha_inicio: '2026-12-03', fecha_vencimiento: '2027-01-02' });
+    expect(res.status).toBe(200);
+    expect(res.body.cuotas).toEqual([{
+      numero: 1, fecha_vencimiento: '2027-01-02', valor_cuota: 880000, interes: 80000, capital: 800000, saldo_capital_despues: 0,
+    }]);
+    expect(res.body.resumen).toEqual({
+      monto: 800000, total_a_pagar: 880000, total_interes: 80000, fecha_vencimiento: '2027-01-02', dias: 30,
+    });
+    expect(seEjecuto('')).toBe(false);
+  });
+
+  test('pago único con tasa 0: el total es solo el monto', async () => {
+    reiniciarBd(() => ({ rows: [], rowCount: 0 }));
+    const res = await simular({ monto: 800000, tasa_interes: 0, fecha_inicio: '2026-12-03', fecha_vencimiento: '2027-01-02' });
+    expect(res.body.resumen.total_a_pagar).toBe(800000);
+    expect(res.body.resumen.total_interes).toBe(0);
+  });
+
+  test('pago único con vencimiento el mismo día -> 400', async () => {
+    reiniciarBd(() => ({ rows: [], rowCount: 0 }));
+    const res = await simular({ monto: 800000, tasa_interes: 10, fecha_inicio: '2026-12-03', fecha_vencimiento: '2026-12-03' });
+    expect(res.status).toBe(400);
+  });
+
   test('datos inválidos -> 400 con mensaje en español', async () => {
     const res = await simular({ monto: 1000, numero_cuotas: 3, frecuencia: 'anual' });
     expect(res.status).toBe(400);

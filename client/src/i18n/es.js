@@ -324,14 +324,14 @@ const es = {
   'plan.forma.cuotas': 'En cuotas',
   'plan.forma.cuotasDesc': 'Cuotas cada día, semana, quincena o mes.',
   'plan.forma.unico': 'Pago único',
-  'plan.forma.unicoDesc': 'Paga todo en una fecha, sin intereses en el plan.',
+  'plan.forma.unicoDesc': 'Paga todo en una fecha: el monto más el interés de los días del préstamo.',
   'plan.tipo': 'Tipo de cuota',
   'plan.tipo.interes_capital': 'Interés + capital',
   'plan.tipo.solo_interes': 'Solo intereses',
   'plan.tipo.solo_capital': 'Solo capital',
   'plan.tipo.interes_capitalDesc': 'Cuota fija: cada cuota paga intereses y una parte del capital (amortización).',
   'plan.tipo.solo_interesDesc': 'Cada cuota paga solo los intereses; el capital se paga completo en la última.',
-  'plan.tipo.solo_capitalDesc': 'El capital se divide en partes iguales, sin intereses.',
+  'plan.tipo.solo_capitalDesc': 'Solo capital: pagas el capital en cuotas iguales y los intereses al final.',
   'plan.frecuencia': '¿Cada cuánto se cobra?',
   'plan.frec.diaria': 'Diaria',
   'plan.frec.semanal': 'Semanal',
@@ -477,6 +477,20 @@ const es = {
   'det.eliminando': 'Eliminando…',
   'det.eliminado': '{nombre} se eliminó.',
   'det.noEliminar': 'No se puede eliminar porque tiene préstamos registrados. Así se conserva su historial.',
+
+  // Barra inferior del celular: "Más"
+  'nav.recaudoCorto': 'Recaudo',
+  'nav.mas': 'Más',
+  'nav.masTitulo': 'Más opciones',
+  'nav.seccionActual': ' (aquí estás)',
+
+  // Pago único con interés por días
+  'plan.completaDatosUnico': 'Escribe el monto y la fecha de vencimiento para ver cuánto se paga.',
+  'plan.unicoTotal': 'Total a pagar el {fecha}',
+  'plan.unicoDias': 'Una sola cuota con el interés de {dias} días',
+  'plan.unicoUnDia': 'Una sola cuota con el interés de 1 día',
+  'plan.unicoCapital': 'Capital prestado',
+  'plan.resumenUnicoSr': 'Pago único: total a pagar {total} el {fecha}, con {ganancia} de interés por {dias} días.',
 };
 
 export default es;

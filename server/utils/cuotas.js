@@ -53,6 +53,14 @@ function validar({ monto, tasaMensual, tipoCuota, frecuencia, numeroCuotas, fech
 
 // Devuelve [{ numero, fecha_vencimiento, valor_cuota, interes, capital, saldo_capital_despues }]
 // con valores en pesos enteros. La última cuota se ajusta para que el capital sume exactamente el monto.
+//
+// Tipos de cuota:
+// - interes_capital: cuota fija (sistema francés); cada cuota paga el interés del periodo y una parte del capital.
+// - solo_interes:    cada cuota paga el interés del periodo; el capital completo va en la última.
+// - solo_capital:    el capital se paga en cuotas iguales (P/n). El interés de cada periodo se calcula sobre el
+//                    saldo de capital al inicio del periodo, se acumula y se cobra completo en la última cuota
+//                    (las demás tienen interés 0). Ej.: 900.000 al 5 % en 3 cuotas -> 300.000, 300.000 y 390.000.
+//                    Se redondea a pesos una sola vez, sobre el total acumulado.
 export function generarCuotas(datos) {
   validar(datos);
   const { tasaMensual, tipoCuota, frecuencia, numeroCuotas: n, fechaInicio } = datos;
@@ -64,8 +72,15 @@ export function generarCuotas(datos) {
 
   const cuotas = [];
   let saldo = monto;
+  let interesAcumulado = 0; // solo_capital: interés que se cobra en la última cuota
   for (let k = 1; k <= n; k++) {
-    const interes = tipoCuota === 'solo_capital' ? 0 : Math.round(saldo * i);
+    let interes;
+    if (tipoCuota === 'solo_capital') {
+      interesAcumulado += saldo * i;
+      interes = k === n ? Math.round(interesAcumulado) : 0;
+    } else {
+      interes = Math.round(saldo * i);
+    }
     let capital;
     if (k === n) capital = saldo; // ajuste final: deja el saldo exactamente en 0
     else if (tipoCuota === 'interes_capital') capital = Math.round(cuotaFija) - interes;

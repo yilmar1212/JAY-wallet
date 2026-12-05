@@ -73,7 +73,42 @@ describe('Validaciones y seguridad al crear un préstamo', () => {
 const consulta = (texto) => bd.consultas.find((c) => c.sql.includes(texto));
 
 describe('Préstamo con plan de cuotas', () => {
-  test('pago único (sin plan): guarda una cuota por el monto en la fecha de vencimiento', async () => {
+  test('pago único: 800.000 al 10 % mensual por 30 días -> una cuota de 880.000 (interés 80.000)', async () => {
+    const res = await crear({ monto: 800000, tasa_interes: 10, fecha_inicio: '2026-12-03', fecha_vencimiento: '2027-01-02' });
+    expect(res.status).toBe(201);
+    const [, numeros, fechas, valores, intereses, capitales, saldos] = consulta('INSERT INTO cuotas').params;
+    expect(numeros).toEqual([1]);
+    expect(fechas).toEqual(['2027-01-02']);
+    expect(valores).toEqual([880000]);
+    expect(intereses).toEqual([80000]);
+    expect(capitales).toEqual([800000]);
+    expect(saldos).toEqual([0]);
+  });
+
+  test('pago único: el interés es proporcional a los días (15 días al 10 % -> 40.000) y se redondea a pesos', async () => {
+    let res = await crear({ monto: 800000, tasa_interes: 10, fecha_inicio: '2026-12-03', fecha_vencimiento: '2026-12-18' });
+    expect(consulta('INSERT INTO cuotas').params[4]).toEqual([40000]);
+    // 100.000 al 2 % por 7 días = 466,67 -> 467
+    reiniciarBd((sql, params) => {
+      if (sql.includes('SELECT id, telefono, direccion FROM deudores')) {
+        return { rows: [{ id: 8, telefono: '3005551234', direccion: 'Calle 1' }], rowCount: 1 };
+      }
+      if (sql.includes('FROM deudores')) return { rows: [{}], rowCount: 1 };
+      if (sql.includes('INSERT INTO prestamos')) return { rows: [{ id: 1, monto: params[3] }], rowCount: 1 };
+      return { rows: [], rowCount: 0 };
+    });
+    res = await crear({ tasa_interes: 2, fecha_inicio: '2026-12-01', fecha_vencimiento: '2026-12-08' });
+    expect(res.status).toBe(201);
+    expect(consulta('INSERT INTO cuotas').params[3]).toEqual([100467]);
+  });
+
+  test('API sin tipo_cuota pero con plan -> usa interes_capital por defecto', async () => {
+    const res = await crear({ tasa_interes: 2, fecha_inicio: '2026-01-15', numero_cuotas: 3 });
+    expect(res.status).toBe(201);
+    expect(consulta('INSERT INTO prestamos').params[8]).toBe('interes_capital');
+  });
+
+  test('pago único con tasa 0: guarda una cuota por el monto en la fecha de vencimiento', async () => {
     const res = await crear({ fecha_inicio: '2026-11-12', fecha_vencimiento: '2026-12-12' });
     expect(res.status).toBe(201);
     const [, numeros, fechas, valores] = consulta('INSERT INTO cuotas').params;

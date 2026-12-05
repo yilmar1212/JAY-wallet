@@ -72,8 +72,8 @@ export function SimulacionPlan({ valores }) {
     return () => { vigente = false; clearTimeout(espera); };
   }, [api, clave]);
 
-  if (valores.forma_pago !== 'cuotas') return null;
-  if (!clave) return <p className="texto-debil simulacion-ayuda">{t('plan.completaDatos')}</p>;
+  const unico = valores.forma_pago === 'unico';
+  if (!clave) return <p className="texto-debil simulacion-ayuda">{t(unico ? 'plan.completaDatosUnico' : 'plan.completaDatos')}</p>;
   const actual = resultado.clave === clave;
 
   return (
@@ -83,7 +83,9 @@ export function SimulacionPlan({ valores }) {
       <p className="sr-only" role="status">{actual && resultado.plan ? textoResumen(resultado.plan, valores, t) : ''}</p>
       {!actual && <p className="texto-debil simulacion-ayuda" aria-hidden="true">{t('plan.calculando')}</p>}
       {actual && resultado.error && <p className="error-general"><Icono nombre="alerta" /> {resultado.error}</p>}
-      {actual && resultado.plan && <ResumenPlan plan={resultado.plan} valores={valores} />}
+      {actual && resultado.plan && (unico
+        ? <ResumenPagoUnico resumen={resultado.plan.resumen} />
+        : <ResumenPlan plan={resultado.plan} valores={valores} />)}
     </section>
   );
 }
@@ -91,6 +93,12 @@ export function SimulacionPlan({ valores }) {
 const cuotasIguales = (cuotas) => cuotas.every((c) => c.valor_cuota === cuotas[0].valor_cuota);
 
 function textoResumen({ cuotas, resumen }, valores, t) {
+  if (valores.forma_pago === 'unico') {
+    return t('plan.resumenUnicoSr', {
+      total: pesos(resumen.total_a_pagar), fecha: fechaMedia(resumen.fecha_vencimiento),
+      ganancia: pesos(resumen.total_interes), dias: resumen.dias,
+    });
+  }
   return t('plan.resumenSr', {
     n: cuotas.length,
     frecuencia: t(`plan.frecPlural.${valores.frecuencia}`),
@@ -124,6 +132,22 @@ function ResumenPlan({ plan: { cuotas, resumen }, valores }) {
         <TablaAmortizacion cuotas={cuotas} />
       </details>
     </>
+  );
+}
+
+// Resumen del pago único: total a pagar (monto + interés de los días) en la fecha de vencimiento
+function ResumenPagoUnico({ resumen }) {
+  const t = useT();
+  return (
+    <div className="resultado-cuota resumen-plan">
+      <p className="resumen-etiqueta">{t('plan.unicoTotal', { fecha: fechaMedia(resumen.fecha_vencimiento) })}</p>
+      <p className="resumen-cifra">{pesos(resumen.total_a_pagar)}</p>
+      <p className="resumen-pie">{t(resumen.dias === 1 ? 'plan.unicoUnDia' : 'plan.unicoDias', { dias: resumen.dias })}</p>
+      <dl className="resumen-plan-datos">
+        <div><dt>{t('plan.unicoCapital')}</dt><dd>{pesos(resumen.monto)}</dd></div>
+        <div><dt>{t('plan.ganancia')}</dt><dd>{pesos(resumen.total_interes)}</dd></div>
+      </dl>
+    </div>
   );
 }
 
