@@ -120,3 +120,30 @@
   background: var(--mora-bg); color: var(--mora); border: 1px solid currentColor; font-weight: 600; font-size: .92rem;
 }
 .aviso-vencidas .icono { flex: none; margin-top: .1rem; }
+
+/* ---------- Rentabilidad (Estadística) ---------- */
+.rentabilidad { display: grid; gap: .75rem; }
+.app .rentabilidad h2 { margin-bottom: 0; }
+.rentabilidad-cifras { display: grid; gap: .5rem; margin: 0; }
+@media (min-width: 600px) { .rentabilidad-cifras { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.rentabilidad-cifras div { padding: .7rem .9rem; border-radius: 10px; background: var(--fondo); border: 1px solid var(--borde); }
+.rentabilidad-cifras dt { font-size: .85rem; color: var(--texto-debil); }
+.rentabilidad-cifras dd { margin: 0; display: grid; gap: .15rem; }
+.rentabilidad-pct { font: 700 1.35rem var(--f-titulo); font-variant-numeric: tabular-nums; color: var(--texto); }
+.rentabilidad-ayuda { font-size: .82rem; color: var(--texto-debil); }
+
+/* Gráfico "Ganancia por mes": barras con CSS (sin librerías) */
+.grafico-meses { margin: .25rem 0 0; display: grid; gap: .6rem; }
+.grafico-meses figcaption { display: grid; gap: .1rem; }
+.app .grafico-titulo { margin: 0; font: 600 1rem var(--f-titulo); }
+.barras {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .35rem; align-items: end;
+  list-style: none; margin: 0; padding: .75rem .5rem .5rem; border-radius: 10px; background: var(--fondo); border: 1px solid var(--borde);
+}
+.barra-mes { display: grid; grid-template-rows: auto 9rem auto; gap: .3rem; justify-items: center; min-width: 0; }
+.barra-valor { font-size: .7rem; font-weight: 600; color: var(--texto); text-align: center; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.barra-pista { display: flex; align-items: flex-end; width: 100%; max-width: 3rem; height: 100%; border-bottom: 2px solid var(--borde-fuerte); }
+.barra { display: block; width: 100%; min-height: 3px; border-radius: 6px 6px 0 0; background: var(--acento); }
+.barra.vacia { background: var(--borde-fuerte); }
+.barra-etiqueta { font-size: .78rem; color: var(--texto-debil); text-transform: capitalize; }
+@media (min-width: 600px) { .barra-valor { font-size: .8rem; } }

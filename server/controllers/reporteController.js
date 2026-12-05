@@ -1,6 +1,7 @@
 import pool from '../db/db.js';
 import { responderError, ErrorNegocio } from './prestamoController.js';
-import { fechaValida, hoyISO } from '../utils/validaciones.js';
+import { fechaValida, hoyISO, fechaColombia } from '../utils/validaciones.js';
+import { calcularRentabilidad, interesCobradoPorMes, gananciaPorMes, ultimosMeses } from '../utils/rentabilidad.js';
 import { resumirRecaudo } from '../utils/recaudo.js';
 
 // GET /api/estadisticas
@@ -23,7 +24,8 @@ export const obtenerEstadisticas = async (req, res) => {
          COUNT(DISTINCT deudor_id) FILTER (WHERE estado = 'activo')::int      AS deudores_activos,
          COALESCE(SUM(total_abonado) FILTER (WHERE estado <> 'anulado'), 0)   AS total_recuperado,
          COALESCE(SUM(ganancia_esperada) FILTER (WHERE estado <> 'anulado'), 0) AS ganancia_esperada,
-         COALESCE(SUM(ganancia_cobrada) FILTER (WHERE estado <> 'anulado'), 0)  AS ganancia_cobrada
+         COALESCE(SUM(ganancia_cobrada) FILTER (WHERE estado <> 'anulado'), 0)  AS ganancia_cobrada,
+         COALESCE(SUM(monto) FILTER (WHERE estado <> 'anulado'), 0)             AS capital_colocado
        FROM v_prestamos_saldo
        WHERE usuario_id = $1`,
       [usuarioId]
@@ -38,13 +40,37 @@ export const obtenerEstadisticas = async (req, res) => {
     const meDeben = Number(p.me_deben);
     const capital = Number(c.capital);
     const capitalPrestado = Number(p.capital_prestado);
+    const disponible = capital - capitalPrestado;
+
+    // Ganancia por mes: interés cobrado en los últimos 6 meses (meses de Colombia), según la fecha de los abonos.
+    // Para repartir bien un abono hay que conocer también los abonos anteriores del préstamo, así que se traen todos
+    // los abonos y cuotas de los préstamos (no anulados) que tuvieron algún abono dentro de esos 6 meses.
+    const meses = ultimosMeses(fechaColombia(), 6);
+    const desde = `${meses[0]}-01`;
+    const conAbonosRecientes = `p.usuario_id = $1 AND p.estado <> 'anulado'
+      AND EXISTS (SELECT 1 FROM abonos r WHERE r.prestamo_id = p.id AND r.fecha >= $2)`;
+    const [cuotas, abonos] = await Promise.all([
+      pool.query(
+        `SELECT cu.prestamo_id, cu.numero, cu.valor_cuota, cu.interes
+         FROM cuotas cu JOIN prestamos p ON p.id = cu.prestamo_id
+         WHERE ${conAbonosRecientes}`,
+        [usuarioId, desde]
+      ),
+      pool.query(
+        `SELECT a.id, a.prestamo_id, a.fecha, a.monto
+         FROM abonos a JOIN prestamos p ON p.id = a.prestamo_id
+         WHERE ${conAbonosRecientes}
+         ORDER BY a.fecha, a.id`,
+        [usuarioId, desde]
+      ),
+    ]);
 
     res.json({
       ok: true,
       estadisticas: {
         me_deben: meDeben,
         capital,
-        disponible: capital - capitalPrestado,
+        disponible,
         proveedores: c.proveedores,
         prestamos: {
           activos: p.activos,
@@ -59,6 +85,14 @@ export const obtenerEstadisticas = async (req, res) => {
           esperada: Number(p.ganancia_esperada),
           cobrada: Number(p.ganancia_cobrada),
           por_cobrar: (Math.round(Number(p.ganancia_esperada) * 100) - Math.round(Number(p.ganancia_cobrada) * 100)) / 100,
+        },
+        // Rentabilidad: ganancia frente al capital (sobre lo prestado y sobre todo el capital) y ganancia por mes
+        rentabilidad: {
+          ...calcularRentabilidad({
+            capitalColocado: p.capital_colocado, gananciaEsperada: p.ganancia_esperada, gananciaCobrada: p.ganancia_cobrada,
+            capitalPrestado, disponible,
+          }),
+          ganancia_por_mes: gananciaPorMes(interesCobradoPorMes(cuotas.rows, abonos.rows), meses),
         },
       },
     });

@@ -512,6 +512,19 @@ const en = {
   // Warning when changing the plan or editing with a past date
   'plan.avisoVencidasUna': 'Heads up: 1 installment will be overdue from today and the loan will show as overdue. If the client starts paying now, use today\'s date.',
   'plan.avisoVencidas': 'Heads up: {n} installments will be overdue from today and the loan will show as overdue. If the client starts paying now, use today\'s date.',
+
+  // Profitability (Statistics)
+  'est.rentabilidad': 'Profitability',
+  'est.rentabilidadDesc': 'Profit compared with the money lent. Capital lent (active and paid loans): {monto}.',
+  'est.rentEsperada': 'Expected',
+  'est.rentEsperadaAyuda': 'For every $100 lent you expect to earn {x}.',
+  'est.rentCobrada': 'Collected',
+  'est.rentCobradaAyuda': 'For every $100 lent you have already earned {x}.',
+  'est.rentCapital': 'On your total capital',
+  'est.rentCapitalAyuda': 'For every $100 of your capital (lent + available) you have already earned {x}.',
+  'est.sinRentabilidad': 'Once you register loans you will see here how much your money earns.',
+  'est.gananciaMes': 'Profit by month',
+  'est.gananciaMesDesc': 'Interest collected in the last 6 months, by payment date. Total: {total}.',
 };
 
 export default en;

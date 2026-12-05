@@ -512,6 +512,19 @@ const es = {
   // Aviso al cambiar el plan o editar con una fecha pasada
   'plan.avisoVencidasUna': 'Ojo: 1 cuota quedará vencida desde hoy y el préstamo aparecerá en mora. Si el cliente empieza a pagar ahora, usa la fecha de hoy.',
   'plan.avisoVencidas': 'Ojo: {n} cuotas quedarán vencidas desde hoy y el préstamo aparecerá en mora. Si el cliente empieza a pagar ahora, usa la fecha de hoy.',
+
+  // Rentabilidad (Estadística)
+  'est.rentabilidad': 'Rentabilidad',
+  'est.rentabilidadDesc': 'Ganancia frente al dinero prestado. Capital colocado (préstamos activos y pagados): {monto}.',
+  'est.rentEsperada': 'Esperada',
+  'est.rentEsperadaAyuda': 'Por cada $100 prestados esperas ganar {x}.',
+  'est.rentCobrada': 'Cobrada',
+  'est.rentCobradaAyuda': 'Por cada $100 prestados ya ganaste {x}.',
+  'est.rentCapital': 'Sobre tu capital total',
+  'est.rentCapitalAyuda': 'Por cada $100 de tu capital (prestado + disponible) ya ganaste {x}.',
+  'est.sinRentabilidad': 'Cuando registres préstamos verás aquí cuánto rinde tu dinero.',
+  'est.gananciaMes': 'Ganancia por mes',
+  'est.gananciaMesDesc': 'Intereses cobrados en los últimos 6 meses, según la fecha de los abonos. Total: {total}.',
 };
 
 export default es;

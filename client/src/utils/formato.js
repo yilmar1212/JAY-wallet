@@ -10,6 +10,28 @@ export const pesos = (valor) => {
   return formatos[locale].format(Number(valor) || 0);
 };
 
+// Pesos con hasta 2 decimales ("$ 4,5"), para cifras pequeñas como "por cada $100 ganas $4,5"
+export const pesosDecimales = (valor) => new Intl.NumberFormat(localeActual(), {
+  style: 'currency', currency: 'COP', minimumFractionDigits: 0, maximumFractionDigits: 2,
+}).format(Number(valor) || 0);
+
+// Pesos abreviados para etiquetas cortas, como el valor encima de una barra ("$ 16 mil" · "COP 16K")
+export const pesosCortos = (valor) => new Intl.NumberFormat(localeActual(), {
+  style: 'currency', currency: 'COP', notation: 'compact', maximumFractionDigits: 1,
+}).format(Number(valor) || 0);
+
+// 15.5 -> "15,5 %" (es) · "15.5%" (en)
+export const porcentajeTexto = (n) => new Intl.NumberFormat(localeActual(), {
+  style: 'percent', maximumFractionDigits: 2,
+}).format((Number(n) || 0) / 100);
+
+// '2026-11' -> "nov" (corto) o "noviembre de 2026" (largo)
+export function nombreMes(mes, largo = false) {
+  const [a, m] = mes.split('-').map(Number);
+  const opciones = largo ? { month: 'long', year: 'numeric' } : { month: 'short' };
+  return new Date(a, m - 1, 1).toLocaleDateString(localeActual(), opciones).replace(/\./g, '');
+}
+
 // 'YYYY-MM-DD' -> Date local (sin corrimiento por zona horaria)
 export const aFecha = (iso) => {
   const [a, m, d] = iso.split('-').map(Number);
