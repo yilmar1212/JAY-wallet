@@ -491,6 +491,27 @@ const es = {
   'plan.unicoUnDia': 'Una sola cuota con el interés de 1 día',
   'plan.unicoCapital': 'Capital prestado',
   'plan.resumenUnicoSr': 'Pago único: total a pagar {total} el {fecha}, con {ganancia} de interés por {dias} días.',
+
+  // Cambiar plan de pago / editar préstamo
+  'plan.cambiar': 'Cambiar plan',
+  'plan.editarPrestamo': 'Editar préstamo',
+  'plan.capitalPendiente': 'Capital pendiente',
+  'plan.cambiarExplica': 'Las cuotas ya pagadas se conservan. Una cuota pagada a medias se cierra por lo abonado: lo pagado cubre primero su interés y el resto baja capital. El capital pendiente se reparte en las cuotas nuevas.',
+  'plan.inicioNuevo': 'El plan nuevo empieza el',
+  'plan.inicioNuevoAyuda': 'La primera cuota nueva vence un periodo después de esta fecha.',
+  'plan.errInicioNuevo': 'El plan nuevo no puede empezar antes de la fecha del préstamo.',
+  'plan.editarExplica': 'Este préstamo todavía no tiene abonos: puedes corregir todos sus datos y sus cuotas se calculan de nuevo.',
+  'plan.confirmarCambio': 'Cambiar plan',
+  'plan.guardarEdicion': 'Guardar cambios',
+  'plan.cambiado': 'Plan de pago cambiado.',
+  'plan.editado': 'Préstamo actualizado.',
+
+  'plan.interesVencido': 'Interés vencido que se suma',
+  'plan.interesVencidoAyuda': 'Es el interés que no se pagó de cuotas ya vencidas. Se suma a la primera cuota del plan nuevo; el interés de las cuotas que aún no vencen se descarta.',
+
+  // Aviso al cambiar el plan o editar con una fecha pasada
+  'plan.avisoVencidasUna': 'Ojo: 1 cuota quedará vencida desde hoy y el préstamo aparecerá en mora. Si el cliente empieza a pagar ahora, usa la fecha de hoy.',
+  'plan.avisoVencidas': 'Ojo: {n} cuotas quedarán vencidas desde hoy y el préstamo aparecerá en mora. Si el cliente empieza a pagar ahora, usa la fecha de hoy.',
 };
 
 export default es;

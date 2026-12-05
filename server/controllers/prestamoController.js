@@ -1,6 +1,6 @@
 import pool from '../db/db.js';
 import { dineroValido, tasaValida, fechaValida, idValido, limpiar, hoyISO, telefonoValido } from '../utils/validaciones.js';
-import { generarCuotas, saldoCuotas, repartirAbono, estadoCuota } from '../utils/cuotas.js';
+import { generarCuotas, saldoCuotas, repartirAbono, estadoCuota, separarCuotas, sumarInteresPrimera } from '../utils/cuotas.js';
 
 // Error con mensaje para el usuario y código HTTP
 export class ErrorNegocio extends Error {
@@ -10,11 +10,11 @@ export class ErrorNegocio extends Error {
   }
 }
 
-const tieneValor = (v) => v !== undefined && v !== null && v !== '';
+export const tieneValor = (v) => v !== undefined && v !== null && v !== '';
 
 // ¿El cliente pidió un plan de cuotas? Si no manda ninguno de estos campos, el préstamo
 // se paga en una sola cuota en la fecha de vencimiento (como funcionaba antes de las cuotas).
-const pidePlan = (datos) => ['tipo_cuota', 'frecuencia', 'numero_cuotas'].some((k) => tieneValor(datos[k]));
+export const pidePlan = (datos) => ['tipo_cuota', 'frecuencia', 'numero_cuotas'].some((k) => tieneValor(datos[k]));
 
 // Valida monto, tasa y fecha de inicio (comunes a los dos modos)
 function datosBase(datos) {
@@ -30,7 +30,7 @@ function datosBase(datos) {
 }
 
 // Préstamo con plan de cuotas: la fecha de vencimiento es la de la última cuota
-function calcularPlan(datos) {
+export function calcularPlan(datos) {
   const { monto, tasa, fechaInicio } = datosBase(datos);
   if (!Number.isInteger(monto)) throw new ErrorNegocio('Con plan de cuotas el monto debe ser en pesos enteros');
 
@@ -56,7 +56,7 @@ const diasEntre = (desde, hasta) => Math.round((Date.parse(`${hasta}T00:00:00Z`)
 // Préstamo sin plan: una sola cuota en la fecha de vencimiento que elige el usuario.
 // Cobra el interés de los días del préstamo: monto × tasa mensual × días / 30, redondeado a pesos.
 // Ej.: 800.000 al 10 % mensual por 30 días -> 880.000 (interés 80.000). Con tasa 0 es solo el monto.
-function calcularPagoUnico(datos) {
+export function calcularPagoUnico(datos) {
   const { monto, tasa, fechaInicio } = datosBase(datos);
   if (!fechaValida(datos.fecha_vencimiento)) throw new ErrorNegocio('La fecha de vencimiento no es válida');
   // Regla de negocio 2 (PROPUESTA.md): el vencimiento debe ser estrictamente posterior al inicio
@@ -97,7 +97,7 @@ const MENSAJE_CODEUDOR_INCOMPLETO = 'Este codeudor no tiene teléfono o direcci�
 
 // Todo préstamo nuevo necesita codeudor: uno ya registrado (codeudor_id) o uno nuevo (codeudor_nuevo),
 // que se crea aquí en la tabla deudores, dentro de la misma transacción del préstamo. Devuelve el id del codeudor.
-async function resolverCodeudor(db, usuarioId, deudorId, datos) {
+export async function resolverCodeudor(db, usuarioId, deudorId, datos) {
   const conId = tieneValor(datos.codeudor_id);
   const conNuevo = datos.codeudor_nuevo !== undefined && datos.codeudor_nuevo !== null;
   if (conId && conNuevo) throw new ErrorNegocio('Elige un codeudor registrado o registra uno nuevo, no los dos');
@@ -156,16 +156,18 @@ export async function insertarPrestamo(db, usuarioId, deudorId, datos = {}) {
       plan.tipoCuota, plan.frecuencia, plan.numeroCuotas]
   );
   const prestamo = resultado.rows[0];
+  await insertarCuotas(db, prestamo.id, plan.cuotas);
+  return { ...prestamo, cuotas: plan.cuotas };
+}
 
-  // Todas las cuotas en un solo INSERT (unnest convierte los arreglos en filas)
-  const c = plan.cuotas;
+// Todas las cuotas en un solo INSERT (unnest convierte los arreglos en filas)
+export async function insertarCuotas(db, prestamoId, c) {
   await db.query(
     `INSERT INTO cuotas (prestamo_id, numero, fecha_vencimiento, valor_cuota, interes, capital, saldo_capital_despues)
      SELECT $1, * FROM unnest($2::int[], $3::date[], $4::numeric[], $5::numeric[], $6::numeric[], $7::numeric[])`,
-    [prestamo.id, c.map((x) => x.numero), c.map((x) => x.fecha_vencimiento), c.map((x) => x.valor_cuota),
+    [prestamoId, c.map((x) => x.numero), c.map((x) => x.fecha_vencimiento), c.map((x) => x.valor_cuota),
       c.map((x) => x.interes), c.map((x) => x.capital), c.map((x) => x.saldo_capital_despues)]
   );
-  return { ...prestamo, cuotas: plan.cuotas };
 }
 
 // Responde según el tipo de error
@@ -207,11 +209,18 @@ export const crearPrestamo = async (req, res) => {
 // POST /api/prestamos/simular-cuotas
 //   plan de cuotas: { monto, tasa_interes, tipo_cuota, frecuencia, numero_cuotas, fecha_inicio }
 //   pago único:     { monto, tasa_interes, fecha_inicio, fecha_vencimiento }  (sin campos de plan; el resumen trae "dias")
+//   interes_adicional (opcional, plan de cuotas): se suma a la primera cuota. Lo usa "Cambiar plan" para mostrar
+//   el interés vencido que pasa al plan nuevo.
 // Calcula el plan sin guardar nada, para mostrarlo antes de confirmar el préstamo.
 export const simularCuotas = (req, res) => {
   try {
     const unico = !pidePlan(req.body) && tieneValor(req.body.fecha_vencimiento);
     const plan = unico ? calcularPagoUnico(req.body) : calcularPlan(req.body);
+    if (!unico && tieneValor(req.body.interes_adicional)) {
+      const extra = Number(req.body.interes_adicional);
+      if (!Number.isFinite(extra) || extra < 0) throw new ErrorNegocio('El interés adicional no es válido');
+      plan.cuotas = sumarInteresPrimera(plan.cuotas, Math.round(extra * 100) / 100);
+    }
     const total = plan.cuotas.reduce((s, c) => s + c.valor_cuota, 0);
     res.json({
       ok: true,
@@ -263,7 +272,12 @@ export const obtenerCuotas = async (req, res) => {
       return { ...n, saldo: saldoCuotas([n]), estado: estadoCuota(n, hoy) };
     });
 
-    res.json({ ok: true, prestamo: prestamo.rows[0], cuotas });
+    // Lo que pasaría al cambiar el plan: capital pendiente e interés vencido sin pagar (para el diálogo "Cambiar plan")
+    const s = separarCuotas(rows, prestamo.rows[0].monto, hoy);
+    res.json({
+      ok: true, prestamo: prestamo.rows[0], cuotas,
+      cambio_plan: { capital_pendiente: s.capitalPendiente, interes_vencido: s.interesVencido },
+    });
   } catch (error) {
     responderError(res, error, 'Error al obtener las cuotas');
   }

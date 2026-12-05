@@ -102,3 +102,21 @@
 .acciones-perfil { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
 .acciones-perfil .ayuda-eliminar { grid-column: 1 / -1; margin: 0 !important; }
 .btn-peligro:disabled { opacity: 1; cursor: not-allowed; color: var(--texto-debil) !important; border-color: var(--borde-fuerte); border-style: dashed; background: var(--fondo); }
+
+/* ---------- Cambiar plan / editar préstamo ---------- */
+.btn-plan { width: 100%; }
+@media (min-width: 600px) { .btn-plan { width: auto; justify-self: start; } }
+.capital-pendiente {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .5rem 1rem; margin: 0;
+  padding: .75rem 1rem; border-radius: 10px; background: var(--relleno); border: 1px solid var(--borde);
+}
+.capital-pendiente dd { margin: 0; }
+.capital-pendiente .resumen-etiqueta { margin: 0; font-size: .85rem; color: var(--texto-debil); }
+.capital-pendiente .resumen-cifra { margin: 0; font: 700 1.4rem var(--f-titulo); color: var(--texto); }
+
+/* Aviso: con la fecha elegida, algunas cuotas nuevas quedarían vencidas desde hoy */
+.aviso-vencidas {
+  display: flex; gap: .5rem; align-items: flex-start; margin: 0; padding: .7rem .9rem; border-radius: 10px;
+  background: var(--mora-bg); color: var(--mora); border: 1px solid currentColor; font-weight: 600; font-size: .92rem;
+}
+.aviso-vencidas .icono { flex: none; margin-top: .1rem; }

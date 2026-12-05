@@ -52,8 +52,13 @@ export function datosSimulacion(v) {
   }
   const n = numeroCuotas(v);
   if (!(monto > 0) || !Number.isInteger(monto) || !(tasa >= 0 && tasa <= 100) || !cuotasValidas(n) || !v.fecha_inicio) return null;
-  return { monto, tasa_interes: tasa, fecha_inicio: v.fecha_inicio, tipo_cuota: v.tipo_cuota, frecuencia: v.frecuencia, numero_cuotas: n };
+  const datos = { monto, tasa_interes: tasa, fecha_inicio: v.fecha_inicio, tipo_cuota: v.tipo_cuota, frecuencia: v.frecuencia, numero_cuotas: n };
+  // "Cambiar plan": el interés vencido sin pagar se suma a la primera cuota nueva
+  return v.interes_adicional > 0 ? { ...datos, interes_adicional: v.interes_adicional } : datos;
 }
+
+// Un préstamo sin abonos se puede corregir por completo; con abonos solo se le cambia el plan de pago
+export const sePuedeEditar = (p) => Number(p.total_abonado) === 0 && (p.abonos?.length ?? 0) === 0;
 
 // Estado de una cuota -> estilo de la etiqueta (ícono + palabra + color, como los estados de préstamo)
 export const ESTADOS_CUOTA = {

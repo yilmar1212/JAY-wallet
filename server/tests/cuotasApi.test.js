@@ -81,6 +81,19 @@ describe('POST /api/prestamos/simular-cuotas', () => {
     expect(res.status).toBe(400);
   });
 
+  test('interes_adicional se suma a la primera cuota (interés vencido de "Cambiar plan")', async () => {
+    reiniciarBd(() => ({ rows: [], rowCount: 0 }));
+    const res = await simular({
+      monto: 300000, tasa_interes: 0, tipo_cuota: 'solo_capital', frecuencia: 'mensual',
+      numero_cuotas: 3, fecha_inicio: '2026-12-01', interes_adicional: 6000,
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.cuotas.map((c) => c.valor_cuota)).toEqual([106000, 100000, 100000]);
+    expect(res.body.cuotas[0].interes).toBe(6000);
+    expect(res.body.resumen.total_a_pagar).toBe(306000);
+    expect(res.body.resumen.total_interes).toBe(6000);
+  });
+
   test('datos inválidos -> 400 con mensaje en español', async () => {
     const res = await simular({ monto: 1000, numero_cuotas: 3, frecuencia: 'anual' });
     expect(res.status).toBe(400);

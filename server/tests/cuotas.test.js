@@ -1,6 +1,6 @@
 // Pruebas unitarias del cálculo del plan de cuotas (utils/cuotas.js)
 import { describe, test, expect } from '@jest/globals';
-import { generarCuotas, tasaPorPeriodo, repartirAbono, saldoCuotas, estadoCuota } from '../utils/cuotas.js';
+import { generarCuotas, tasaPorPeriodo, repartirAbono, saldoCuotas, estadoCuota, separarCuotas, describirPlan } from '../utils/cuotas.js';
 
 const base = {
   monto: 1000000, tasaMensual: 2, tipoCuota: 'interes_capital',
@@ -140,5 +140,50 @@ describe('estadoCuota', () => {
     ['pendiente', cuota('0.00', '2026-12-04')],
   ])('%s', (estado, c) => {
     expect(estadoCuota(c, hoy)).toBe(estado);
+  });
+});
+
+describe('separarCuotas · cambio de plan', () => {
+  const c = (numero, valor, interes, capital, pagado, fecha = '2030-01-01') => ({
+    id: numero, numero, valor_cuota: valor, interes, capital, valor_pagado: pagado, fecha_vencimiento: fecha,
+  });
+
+  test('interés vencido: solo el no pagado de cuotas con fecha anterior a hoy', () => {
+    const s = separarCuotas([
+      c(1, 110, 10, 100, 110, '2026-01-01'), // pagada: nada
+      c(2, 110, 10, 100, 4, '2026-02-01'),   // a medias vencida: 6
+      c(3, 110, 10, 100, 0, '2026-03-01'),   // vencida sin pagar: 10
+      c(4, 110, 10, 100, 0, '2026-12-04'),   // vence hoy: aún no está vencida
+    ], 400, '2026-12-04');
+    expect(s.interesVencido).toBe(16);
+  });
+
+  test('pagadas se conservan, sin pagos se borran', () => {
+    const s = separarCuotas([c(1, 100, 0, 100, 100), c(2, 100, 0, 100, 0)], 200);
+    expect(s.pagadas.map((x) => x.numero)).toEqual([1]);
+    expect(s.borrar.map((x) => x.numero)).toEqual([2]);
+    expect(s.capitalPendiente).toBe(100);
+    expect(s.ultimoNumero).toBe(1);
+  });
+
+  test('pagada a medias con menos que su interés: todo lo pagado es interés y no baja capital', () => {
+    const s = separarCuotas([c(1, 130000, 30000, 100000, 20000)], 100000);
+    expect(s.cerradas).toEqual([{ id: 1, numero: 1, valor_cuota: 20000, interes: 20000, capital: 0, saldo_capital_despues: 100000 }]);
+    expect(s.capitalPendiente).toBe(100000);
+  });
+
+  test('abonos con centavos: el capital pendiente conserva los centavos', () => {
+    const s = separarCuotas([c(1, 130000, 30000, 100000, '30000.50')], 100000);
+    expect(s.cerradas[0].capital).toBe(0.5);
+    expect(s.capitalPendiente).toBe(99999.5);
+  });
+});
+
+describe('describirPlan', () => {
+  test('en palabras para la nota del préstamo', () => {
+    expect(describirPlan({ tipo_cuota: 'solo_interes', frecuencia: 'quincenal', numero_cuotas: 6, tasa_interes: '2.50' }))
+      .toBe('6 cuotas quincenales, solo intereses, 2,5 % mensual');
+    expect(describirPlan({ tipo_cuota: 'solo_capital', frecuencia: 'mensual', numero_cuotas: 1, tasa_interes: 10 }))
+      .toBe('1 cuota mensual, solo capital, 10 % mensual');
   });
 });

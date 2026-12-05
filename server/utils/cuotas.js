@@ -133,3 +133,72 @@ export function estadoCuota(cuota, hoy) {
   if (centavos(cuota.valor_pagado) > 0) return 'parcial';
   return 'pendiente';
 }
+
+// --- Cambiar el plan de un préstamo activo ---
+
+// Separa las cuotas de un préstamo antes de cambiarle el plan (todo en centavos para no perder precisión):
+// - pagadas:  cuotas pagadas completas -> se conservan intactas.
+// - cerradas: cuotas pagadas a medias -> se conservan "cerradas" por lo que se pagó: lo abonado cubre primero el
+//             interés de esa cuota y el resto baja capital (la misma regla que usa la vista v_prestamos_saldo).
+//             Quedan con valor_cuota = valor_pagado, así que pasan a contar como pagadas.
+// - borrar:   cuotas sin ningún pago -> se reemplazan por el plan nuevo.
+// capitalPendiente = monto - capital ya cubierto por los abonos. ultimoNumero = número de la última cuota conservada.
+// interesVencido = interés NO pagado de las cuotas ya vencidas (fecha_vencimiento < hoy): pasa al plan nuevo,
+//   sumado a su primera cuota. En una cuota a medias vencida es la parte del interés que no se alcanzó a pagar.
+//   El interés de las cuotas futuras se descarta: el plan nuevo calcula el suyo.
+export function separarCuotas(cuotas, monto, hoy) {
+  const ordenadas = [...cuotas].sort((a, b) => a.numero - b.numero);
+  const pagadas = [];
+  const cerradas = [];
+  const borrar = [];
+  let cubierto = 0; // capital cubierto, en centavos
+  let vencido = 0; // interés vencido sin pagar, en centavos
+  for (const c of ordenadas) {
+    const valor = centavos(c.valor_cuota);
+    const pagado = centavos(c.valor_pagado);
+    if (pagado < valor && hoy && c.fecha_vencimiento < hoy) vencido += Math.max(centavos(c.interes) - pagado, 0);
+    if (pagado <= 0) { borrar.push(c); continue; }
+    if (pagado >= valor) {
+      pagadas.push(c);
+      cubierto += centavos(c.capital);
+      continue;
+    }
+    const interes = Math.min(pagado, centavos(c.interes));
+    const capital = pagado - interes;
+    cubierto += capital;
+    cerradas.push({
+      id: c.id, numero: c.numero, valor_cuota: pagado / 100, interes: interes / 100, capital: capital / 100,
+      saldo_capital_despues: (centavos(monto) - cubierto) / 100,
+    });
+  }
+  const conservadas = [...pagadas, ...cerradas];
+  return {
+    pagadas, cerradas, borrar,
+    capitalPendiente: (centavos(monto) - cubierto) / 100,
+    interesVencido: vencido / 100,
+    ultimoNumero: conservadas.reduce((m, c) => Math.max(m, c.numero), 0),
+    conservadas: conservadas.length,
+  };
+}
+
+const TEXTO_TIPO = { interes_capital: 'interés + capital', solo_interes: 'solo intereses', solo_capital: 'solo capital' };
+const TEXTO_FRECUENCIA = {
+  diaria: ['diaria', 'diarias'], semanal: ['semanal', 'semanales'],
+  quincenal: ['quincenal', 'quincenales'], mensual: ['mensual', 'mensuales'],
+};
+
+// Plan en palabras para la nota del préstamo: "12 cuotas mensuales, interés + capital, 2 % mensual"
+export function describirPlan({ tipo_cuota: tipo, frecuencia, numero_cuotas: n, tasa_interes: tasa }) {
+  const cantidad = Number(n) === 1 ? `1 cuota ${TEXTO_FRECUENCIA[frecuencia]?.[0] ?? frecuencia}`
+    : `${n} cuotas ${TEXTO_FRECUENCIA[frecuencia]?.[1] ?? frecuencia}`;
+  const porcentaje = String(Number(tasa)).replace('.', ',');
+  return `${cantidad}, ${TEXTO_TIPO[tipo] ?? tipo}, ${porcentaje} % mensual`;
+}
+
+// Suma un interés adicional (el interés vencido que pasa al plan nuevo) a la primera cuota
+export function sumarInteresPrimera(cuotas, extra) {
+  if (!(extra > 0) || cuotas.length === 0) return cuotas;
+  const [primera, ...resto] = cuotas;
+  const mas = (a) => (centavos(a) + centavos(extra)) / 100;
+  return [{ ...primera, interes: mas(primera.interes), valor_cuota: mas(primera.valor_cuota) }, ...resto];
+}

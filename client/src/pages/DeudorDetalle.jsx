@@ -5,10 +5,11 @@ import { Encabezado, Estado, ErrorCarga, Esqueleto, AvisoExito, Campo, Dialogo, 
 import { useApi, useDatos } from '../hooks/useApi';
 import { CamposPlan, SimulacionPlan, CuotasPrestamo, AvisarDeudor } from '../components/Cuotas';
 import { CamposCodeudor } from '../components/Codeudor';
+import { DialogoPlan } from '../components/CambiarPlan';
 import {
   pesos, fechaMedia, iniciales, estadoPrestamo, aNumero, hoyISO, enfocarPrimerError, telefonoInternacional,
 } from '../utils/formato';
-import { PLAN_VACIO, erroresPlan, datosPlan, mensajeSaldo } from '../utils/plan';
+import { PLAN_VACIO, erroresPlan, datosPlan, mensajeSaldo, sePuedeEditar } from '../utils/plan';
 import { CODEUDOR_VACIO, erroresCodeudor, datosCodeudor } from '../utils/codeudor';
 import { localeActual, useT } from '../i18n';
 
@@ -19,6 +20,7 @@ function DeudorDetalle() {
   const { datos, cargando, error, recargar } = useDatos(`/api/deudores/${id}`);
   const [aviso, setAviso] = useState(location.state?.aviso || '');
   const [dialogo, setDialogo] = useState(null); // 'abono' | 'prestamo' | 'eliminar' | null
+  const [planDe, setPlanDe] = useState(null); // préstamo al que se le cambia el plan (o se edita)
   const t = useT();
 
   // Mientras carga, o si hay un error, se muestra el encabezado con el estado correspondiente
@@ -34,6 +36,7 @@ function DeudorDetalle() {
   // Al guardar un abono o un préstamo: cierra el diálogo, muestra el aviso y recarga sin parpadeo
   const alTerminar = (mensaje) => {
     setDialogo(null);
+    setPlanDe(null);
     setAviso(mensaje);
     recargar({ silencioso: true });
   };
@@ -106,7 +109,7 @@ function DeudorDetalle() {
             </Mensaje>
           )}
           <div className="lista-prestamos">
-            {prestamos.map((p) => <TarjetaPrestamo key={p.id} prestamo={p} deudor={d} />)}
+            {prestamos.map((p) => <TarjetaPrestamo key={p.id} prestamo={p} deudor={d} onCambiarPlan={() => setPlanDe(p)} />)}
           </div>
         </section>
       </div>
@@ -115,6 +118,7 @@ function DeudorDetalle() {
       {dialogo === 'abono' && <DialogoAbono prestamos={activos} onCerrar={() => setDialogo(null)} onListo={alTerminar} />}
       {dialogo === 'prestamo' && <DialogoPrestamo deudorId={d.id} onCerrar={() => setDialogo(null)} onListo={alTerminar} />}
       {dialogo === 'eliminar' && <DialogoEliminar deudor={d} onCerrar={() => setDialogo(null)} />}
+      {planDe && <DialogoPlan prestamo={planDe} deudorId={d.id} onCerrar={() => setPlanDe(null)} onListo={alTerminar} />}
     </>
   );
 }
@@ -177,7 +181,7 @@ function Contacto({ icono, etiqueta, valor, href }) {
 }
 
 // Tarjeta con los datos de un préstamo, su plan de cuotas, la ganancia, la barra de progreso y sus abonos
-function TarjetaPrestamo({ prestamo: p, deudor }) {
+function TarjetaPrestamo({ prestamo: p, deudor, onCambiarPlan }) {
   const monto = Number(p.monto);
   const abonado = Number(p.total_abonado);
   // Con cuotas, lo que hay que pagar incluye los intereses: el avance se mide contra ese total
@@ -216,10 +220,21 @@ function TarjetaPrestamo({ prestamo: p, deudor }) {
           <span style={{ width: `${Math.min(porcentaje, 100)}%` }} />
         </div>
       </div>
-      {/* Tabla de amortización: se pide al backend solo cuando se abre. La key la vuelve a pedir tras un abono. */}
+      {/* Préstamo activo: cambiar el plan de pago (con abonos) o corregir todos sus datos (sin abonos) */}
+      {p.estado === 'activo' && (
+        <button type="button" className="btn btn-secundario btn-plan" onClick={onCambiarPlan}>
+          <Icono nombre="editar" /> {sePuedeEditar(p) ? t('plan.editarPrestamo') : t('plan.cambiar')}
+        </button>
+      )}
+      {/* Tabla de amortización: se pide al backend solo cuando se abre.
+          La key la vuelve a pedir tras un abono o un cambio de plan. */}
       <details className="abonos" onToggle={(e) => setVerCuotas(e.currentTarget.open)}>
         <summary>{t('plan.verAmortizacion')}</summary>
-        {verCuotas && <CuotasPrestamo key={p.saldo_pendiente} prestamoId={p.id} deudor={deudor} />}
+        {verCuotas && (
+          <CuotasPrestamo
+            key={[p.saldo_pendiente, p.total_a_pagar, p.numero_cuotas, p.frecuencia, p.tipo_cuota, p.fecha_vencimiento, p.monto].join('|')}
+            prestamoId={p.id} deudor={deudor} />
+        )}
       </details>
       {/* Los abonos se despliegan al tocar (details/summary funciona con teclado y lector de pantalla) */}
       {p.abonos.length > 0 && (

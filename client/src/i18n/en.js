@@ -491,6 +491,27 @@ const en = {
   'plan.unicoUnDia': 'A single payment with 1 day of interest',
   'plan.unicoCapital': 'Principal lent',
   'plan.resumenUnicoSr': 'Single payment: total to pay {total} on {fecha}, with {ganancia} of interest for {dias} days.',
+
+  // Change payment plan / edit loan
+  'plan.cambiar': 'Change plan',
+  'plan.editarPrestamo': 'Edit loan',
+  'plan.capitalPendiente': 'Outstanding principal',
+  'plan.cambiarExplica': 'Installments already paid are kept. A partly paid installment is closed at what was paid: the payment covers its interest first and the rest reduces the principal. The outstanding principal is split into the new installments.',
+  'plan.inicioNuevo': 'New plan starts on',
+  'plan.inicioNuevoAyuda': 'The first new installment is due one period after this date.',
+  'plan.errInicioNuevo': "The new plan can't start before the loan date.",
+  'plan.editarExplica': 'This loan has no payments yet: you can correct all its details and its installments are recalculated.',
+  'plan.confirmarCambio': 'Change plan',
+  'plan.guardarEdicion': 'Save changes',
+  'plan.cambiado': 'Payment plan changed.',
+  'plan.editado': 'Loan updated.',
+
+  'plan.interesVencido': 'Overdue interest added',
+  'plan.interesVencidoAyuda': 'Unpaid interest from installments already due. It is added to the first installment of the new plan; interest from installments not yet due is dropped.',
+
+  // Warning when changing the plan or editing with a past date
+  'plan.avisoVencidasUna': 'Heads up: 1 installment will be overdue from today and the loan will show as overdue. If the client starts paying now, use today\'s date.',
+  'plan.avisoVencidas': 'Heads up: {n} installments will be overdue from today and the loan will show as overdue. If the client starts paying now, use today\'s date.',
 };
 
 export default en;

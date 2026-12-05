@@ -21,6 +21,10 @@ export const hoyISO = () => {
   return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}`;
 };
 
+// Fecha de hoy en Colombia ('AAAA-MM-DD'), la misma que usa el servidor para saber qué cuotas están vencidas,
+// aunque el navegador esté en otra zona horaria. (en-CA escribe las fechas como AAAA-MM-DD.)
+export const hoyColombia = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
+
 // '2026-12-15' -> '2026-12-16' (para el mínimo del campo "Vence": nunca el mismo día)
 export function diaSiguiente(iso) {
   const f = aFecha(iso);

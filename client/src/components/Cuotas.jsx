@@ -2,18 +2,19 @@ import { useEffect, useId, useState } from 'react';
 import Icono from './Icono';
 import { Campo, ErrorCarga, Esqueleto } from './Comunes';
 import { useApi, useDatos } from '../hooks/useApi';
-import { pesos, fechaMedia, diaSiguiente, enlacesAviso } from '../utils/formato';
+import { pesos, fechaMedia, diaSiguiente, enlacesAviso, hoyColombia } from '../utils/formato';
 import { TIPOS_CUOTA, FRECUENCIAS, MAX_CUOTAS, ESTADOS_CUOTA, datosSimulacion, mensajeCuota } from '../utils/plan';
 import { useT } from '../i18n';
 
 // Campos del plan de pago: forma de pago y, según ella, tipo de cuota + frecuencia + número de cuotas,
 // o la fecha de vencimiento (pago único). Van dentro del formulario del préstamo.
-export function CamposPlan({ valores, cambiar, errores }) {
+// soloCuotas: sin la elección de forma de pago (al cambiar el plan de un préstamo con abonos solo se reparte en cuotas).
+export function CamposPlan({ valores, cambiar, errores, soloCuotas = false }) {
   const t = useT();
   const idForma = useId();
   return (
     <>
-      <fieldset className="opciones-forma">
+      {!soloCuotas && <fieldset className="opciones-forma">
         <legend>{t('plan.formaPago')}</legend>
         <div className="opciones-forma-lista">
           {['cuotas', 'unico'].map((forma) => (
@@ -27,9 +28,9 @@ export function CamposPlan({ valores, cambiar, errores }) {
             </label>
           ))}
         </div>
-      </fieldset>
+      </fieldset>}
 
-      {valores.forma_pago === 'cuotas' ? (
+      {soloCuotas || valores.forma_pago === 'cuotas' ? (
         <>
           <Campo as="select" etiqueta={t('plan.tipo')} name="tipo_cuota" value={valores.tipo_cuota} onChange={cambiar}
             ayuda={t(`plan.tipo.${valores.tipo_cuota}Desc`)}>
@@ -54,7 +55,8 @@ export function CamposPlan({ valores, cambiar, errores }) {
 
 // Vista previa del plan: se calcula en el backend (POST /api/prestamos/simular-cuotas) mientras la persona escribe.
 // No guarda nada. Se espera medio segundo sin cambios antes de pedirlo, para no consultar en cada tecla.
-export function SimulacionPlan({ valores }) {
+// avisarVencidas: avisa si alguna cuota simulada vencería antes de hoy (Cambiar plan / Editar préstamo con fecha pasada).
+export function SimulacionPlan({ valores, avisarVencidas = false }) {
   const api = useApi();
   const t = useT();
   const datos = datosSimulacion(valores);
@@ -75,12 +77,18 @@ export function SimulacionPlan({ valores }) {
   const unico = valores.forma_pago === 'unico';
   if (!clave) return <p className="texto-debil simulacion-ayuda">{t(unico ? 'plan.completaDatosUnico' : 'plan.completaDatos')}</p>;
   const actual = resultado.clave === clave;
+  // Cuotas que quedarían vencidas apenas se guarde (vencimiento anterior a hoy en Colombia)
+  const hoy = hoyColombia();
+  const vencidas = avisarVencidas && actual && resultado.plan
+    ? resultado.plan.cuotas.filter((c) => c.fecha_vencimiento < hoy).length : 0;
+  const aviso = vencidas > 0 ? t(vencidas === 1 ? 'plan.avisoVencidasUna' : 'plan.avisoVencidas', { n: vencidas }) : '';
 
   return (
     <section className="simulacion" aria-labelledby="titulo-simulacion">
       <h3 id="titulo-simulacion" className="sr-only">{t('plan.simulacion')}</h3>
       {/* Anuncia el resultado al lector de pantalla cuando cambia */}
-      <p className="sr-only" role="status">{actual && resultado.plan ? textoResumen(resultado.plan, valores, t) : ''}</p>
+      <p className="sr-only" role="status">{actual && resultado.plan ? `${textoResumen(resultado.plan, valores, t)} ${aviso}` : ''}</p>
+      {aviso && <p className="aviso-vencidas" aria-hidden="true"><Icono nombre="alerta" /> <span>{aviso}</span></p>}
       {!actual && <p className="texto-debil simulacion-ayuda" aria-hidden="true">{t('plan.calculando')}</p>}
       {actual && resultado.error && <p className="error-general"><Icono nombre="alerta" /> {resultado.error}</p>}
       {actual && resultado.plan && (unico
