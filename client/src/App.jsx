@@ -17,8 +17,6 @@ const DeudorForm = lazy(() => import('./pages/DeudorForm'));
 const Historial = lazy(() => import('./pages/Historial'));
 const Estadistica = lazy(() => import('./pages/Estadistica'));
 const Proveedor = lazy(() => import('./pages/Proveedor'));
-const Recaudo = lazy(() => import('./pages/Recaudo'));
-const Perfil = lazy(() => import('./pages/Perfil'));
 
 const cargando = <div className="contenido"><Esqueleto filas={3} /></div>;
 const conCarga = (pantalla) => <Suspense fallback={cargando}>{pantalla}</Suspense>;
@@ -42,8 +40,6 @@ function App() {
         <Route path="/historial" element={conCarga(<Historial />)} />
         <Route path="/estadistica" element={conCarga(<Estadistica />)} />
         <Route path="/proveedor" element={conCarga(<Proveedor />)} />
-        <Route path="/recaudo" element={conCarga(<Recaudo />)} />
-        <Route path="/perfil" element={conCarga(<Perfil />)} />
       </Route>
 
       {/* Cualquier otra dirección lleva a la pantalla principal */}

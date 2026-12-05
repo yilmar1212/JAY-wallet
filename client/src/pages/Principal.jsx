@@ -78,8 +78,6 @@ function Principal() {
         <section aria-labelledby="titulo-accesos">
           <h2 id="titulo-accesos" className="seccion-h">{t('principal.accesos')}</h2>
           <ul className="accesos">
-            <li className="solo-movil"><Link to="/recaudo" className="acceso"><span className="acceso-icono" aria-hidden="true"><Icono nombre="recaudo" /></span><span><span className="acceso-titulo">{t('nav.recaudo')}</span><span className="acceso-desc">{t('principal.recaudoDesc')}</span></span></Link></li>
-            <li className="solo-movil"><Link to="/perfil" className="acceso"><span className="acceso-icono" aria-hidden="true"><Icono nombre="perfil" /></span><span><span className="acceso-titulo">{t('nav.perfil')}</span><span className="acceso-desc">{t('principal.perfilDesc')}</span></span></Link></li>
             <li><Link to="/deudores/nuevo" className="acceso"><span className="acceso-icono" aria-hidden="true"><Icono nombre="crear-deudor" /></span><span><span className="acceso-titulo">{t('nav.crearDeudor')}</span><span className="acceso-desc">{t('principal.crearDeudorDesc')}</span></span></Link></li>
             <li><Link to="/proveedor" className="acceso"><span className="acceso-icono" aria-hidden="true"><Icono nombre="proveedor" /></span><span><span className="acceso-titulo">{t('nav.proveedor')}</span><span className="acceso-desc">{t('principal.proveedorDesc')}</span></span></Link></li>
             <li className="solo-escritorio"><Link to="/deudores" className="acceso"><span className="acceso-icono" aria-hidden="true"><Icono nombre="deudores" /></span><span><span className="acceso-titulo">{t('nav.deudores')}</span><span className="acceso-desc">{t('principal.deudoresDesc')}</span></span></Link></li>
