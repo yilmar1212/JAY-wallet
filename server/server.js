@@ -12,6 +12,8 @@ import proveedorRoutes from './routes/proveedorRoutes.js';
 import reporteRoutes from './routes/reporteRoutes.js';
 import tasaRoutes from './routes/tasaRoutes.js';
 import recuperacionRoutes from './routes/recuperacionRoutes.js';
+import perfilRoutes from './routes/perfilRoutes.js';
+import cronRoutes from './routes/cronRoutes.js';
 
 dotenv.config({ path: './.env' });
 
@@ -44,7 +46,9 @@ app.use('/api/deudores', deudorRoutes);
 app.use('/api/prestamos', prestamoRoutes);
 app.use('/api/proveedores', proveedorRoutes);
 app.use('/api/tasas', tasaRoutes); // API externa: tasas de cambio
-app.use('/api', reporteRoutes); // /api/estadisticas y /api/historial
+app.use('/api/perfil', perfilRoutes); // teléfono del prestamista para el SMS diario
+app.use('/api/cron', cronRoutes); // tareas programadas (GitHub Actions), protegidas con CRON_SECRET
+app.use('/api', reporteRoutes); // /api/estadisticas, /api/historial y /api/recaudo
 
 // En las pruebas automatizadas (Jest) no se enciende el servidor: Supertest usa la app directamente
 if (process.env.NODE_ENV !== 'test') {

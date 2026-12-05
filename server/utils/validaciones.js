@@ -30,11 +30,28 @@ export const fechaValida = (valor) => {
   return f.getUTCFullYear() === a && f.getUTCMonth() === m - 1 && f.getUTCDate() === d;
 };
 
+// Teléfono: solo números, de 7 a 15 dígitos. Se permiten espacios, guiones, paréntesis, puntos y un + inicial
+// como separadores (300 555 1234, (602) 555-1234, +57 300 555 1234).
+export const telefonoValido = (valor) => {
+  if (typeof valor !== 'string' && typeof valor !== 'number') return false;
+  const texto = String(valor).trim();
+  if (!/^\+?[\d\s().-]+$/.test(texto)) return false;
+  const digitos = texto.replace(/\D/g, '');
+  return digitos.length >= 7 && digitos.length <= 15;
+};
+
+// Correo con la forma nombre@dominio.ext
+export const correoValido = (valor) => typeof valor === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor.trim());
+
 // id entero positivo (de la URL o del cuerpo)
 export const idValido = (valor) => {
   const n = Number(valor);
   return Number.isInteger(n) && n > 0 ? n : null;
 };
+
+// Fecha de hoy en Colombia ('AAAA-MM-DD'), sin importar la zona horaria del servidor (Render corre en UTC)
+export const fechaColombia = (ahora = new Date()) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(ahora);
 
 export const hoyISO = () => {
   const h = new Date();

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { obtenerEstadisticas, obtenerHistorial } from '../controllers/reporteController.js';
+import { obtenerEstadisticas, obtenerHistorial, obtenerRecaudo } from '../controllers/reporteController.js';
 import { verificarToken } from '../middleware/authMiddleware.js';
 
 const router = Router();
@@ -8,5 +8,7 @@ const router = Router();
 // y no debe exigir token a otras rutas de /api.
 router.get('/estadisticas', verificarToken, obtenerEstadisticas);
 router.get('/historial', verificarToken, obtenerHistorial);
+// Recaudo del día: qué cobrar (cuotas del día y atrasadas) y qué se cobró
+router.get('/recaudo', verificarToken, obtenerRecaudo);
 
 export default router;

@@ -6,4 +6,4 @@ Disallow: /historial
 Disallow: /estadistica
 Disallow: /proveedor
 
-Sitemap: https://jay-wallet.vercel.app/sitemap.xml
+Sitemap: https://jay-wallet.onrender.com/sitemap.xml
