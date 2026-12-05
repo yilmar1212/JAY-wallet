@@ -23,3 +23,16 @@ services:
         sync: false
       - key: CORREO_REMITENTE
         sync: false
+      # Recordatorio diario por SMS al prestamista (lo dispara .github/workflows/recordatorios-sms.yml).
+      # CRON_SECRET debe ser el mismo valor que el secreto CRON_SECRET del repositorio en GitHub.
+      - key: CRON_SECRET
+        sync: false
+      - key: SMS_PROVEEDOR
+        value: twilio
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      # Número de Twilio que envía, en formato internacional (ej. +15005550006)
+      - key: TWILIO_FROM
+        sync: false

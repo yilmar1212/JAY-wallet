@@ -1,10 +1,10 @@
 import pool from '../db/db.js';
-import { limpiar, idValido } from '../utils/validaciones.js';
-import { insertarPrestamo, responderError, ErrorNegocio } from './prestamoController.js';
+import { limpiar, idValido, correoValido } from '../utils/validaciones.js';
+import { insertarPrestamo, responderError, ErrorNegocio, validarContacto } from './prestamoController.js';
 
-const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-// Lee y valida los datos personales del deudor
+// Lee y valida los datos personales del deudor.
+// Nombre, teléfono, documento, dirección y correo son obligatorios al crear y al editar
+// (los deudores antiguos que no los tienen deben completarlos la próxima vez que se editen).
 function datosDeudor(body) {
   const datos = {
     nombre: limpiar(body.nombre),
@@ -14,8 +14,11 @@ function datosDeudor(body) {
     correo: limpiar(body.correo),
     notas: limpiar(body.notas),
   };
-  if (!datos.nombre) throw new ErrorNegocio('El nombre es obligatorio');
-  if (datos.correo && !CORREO.test(datos.correo)) throw new ErrorNegocio('El correo no es válido');
+  validarContacto(datos, 'del deudor');
+  if (!datos.correo) throw new ErrorNegocio('El correo del deudor es obligatorio');
+  if (!correoValido(datos.correo) || datos.correo.length > 255) {
+    throw new ErrorNegocio('El correo del deudor no es válido (ejemplo: nombre@dominio.com)');
+  }
   return datos;
 }
 
@@ -29,7 +32,7 @@ function errorDeudor(res, error, mensajeGenerico) {
 }
 
 // Resumen de préstamos por deudor. El estado se calcula al consultar (no se guarda):
-//   en_mora      -> tiene algún préstamo activo con la fecha de vencimiento pasada
+//   en_mora      -> tiene algún préstamo activo con una cuota vencida sin pagar
 //   por_vencer   -> tiene préstamos activos, ninguno vencido
 //   pagado       -> tuvo préstamos y ya no tiene ninguno activo
 //   sin_prestamo -> todavía no tiene préstamos
@@ -54,7 +57,7 @@ const SQL_DEUDORES = `
       COUNT(*)::int                                                      AS prestamos_total,
       SUM(p.saldo_pendiente) FILTER (WHERE p.estado = 'activo')          AS saldo_pendiente,
       COALESCE(BOOL_OR(p.vencido), false)                                AS en_mora,
-      to_char(MIN(p.fecha_vencimiento) FILTER (WHERE p.estado = 'activo'), 'YYYY-MM-DD') AS proximo_vencimiento,
+      to_char(MIN(p.proximo_vencimiento) FILTER (WHERE p.estado = 'activo'), 'YYYY-MM-DD') AS proximo_vencimiento,
       (ARRAY_AGG(p.monto ORDER BY p.fecha_inicio DESC, p.id DESC))[1]    AS ultimo_monto
     FROM v_prestamos_saldo p
     WHERE p.deudor_id = d.id AND p.estado <> 'anulado'
@@ -128,6 +131,8 @@ export const obtenerDeudor = async (req, res) => {
     const prestamos = await pool.query(
       `SELECT p.id, p.monto, p.tasa_interes, p.fecha_inicio, p.fecha_vencimiento, p.estado, p.notas,
               p.total_abonado, p.saldo_pendiente, p.vencido,
+              p.tipo_cuota, p.frecuencia, p.numero_cuotas, p.total_a_pagar, p.saldo_capital,
+              p.proximo_vencimiento, p.cuotas_vencidas, p.ganancia_esperada, p.ganancia_cobrada,
               p.codeudor_id, c.nombre AS codeudor_nombre
        FROM v_prestamos_saldo p
        LEFT JOIN deudores c ON c.id = p.codeudor_id
@@ -181,21 +186,35 @@ export const actualizarDeudor = async (req, res) => {
   }
 };
 
-// DELETE /api/deudores/:id  -> solo si no tiene préstamos (la base lo impide con ON DELETE RESTRICT)
+// DELETE /api/deudores/:id  -> solo si no tiene préstamos y no es codeudor de un préstamo activo
 export const eliminarDeudor = async (req, res) => {
   try {
     const id = idValido(req.params.id);
     if (!id) throw new ErrorNegocio('Deudor no válido');
+    const usuarioId = req.usuario.id;
 
-    const resultado = await pool.query(
-      'DELETE FROM deudores WHERE id = $1 AND usuario_id = $2 RETURNING id',
-      [id, req.usuario.id]
+    // Solo se puede eliminar un deudor propio
+    const existe = await pool.query('SELECT 1 FROM deudores WHERE id = $1 AND usuario_id = $2', [id, usuarioId]);
+    if (existe.rowCount === 0) throw new ErrorNegocio('El deudor no existe', 404);
+
+    // Con préstamos propios (de cualquier estado) no se borra: se perdería el historial de esos préstamos
+    const comoDeudor = await pool.query('SELECT 1 FROM prestamos WHERE deudor_id = $1 AND usuario_id = $2 LIMIT 1', [id, usuarioId]);
+    if (comoDeudor.rowCount > 0) throw new ErrorNegocio('No se puede eliminar: este deudor tiene préstamos registrados', 409);
+
+    // Si respalda un préstamo activo, ese préstamo se quedaría sin codeudor.
+    // (En préstamos pagados o anulados sí se permite: la base deja el codeudor en blanco, ON DELETE SET NULL.)
+    const comoCodeudor = await pool.query(
+      "SELECT 1 FROM prestamos WHERE codeudor_id = $1 AND usuario_id = $2 AND estado = 'activo' LIMIT 1",
+      [id, usuarioId]
     );
+    if (comoCodeudor.rowCount > 0) throw new ErrorNegocio('No se puede eliminar: es codeudor de un préstamo activo', 409);
+
+    const resultado = await pool.query('DELETE FROM deudores WHERE id = $1 AND usuario_id = $2 RETURNING id', [id, usuarioId]);
     if (resultado.rowCount === 0) throw new ErrorNegocio('El deudor no existe', 404);
 
     res.json({ ok: true, mensaje: 'Deudor eliminado' });
   } catch (error) {
-    // 23503 = tiene préstamos asociados (como deudor)
+    // 23503 = se le registró un préstamo justo entre la revisión y el borrado (la base lo impide igual)
     if (error.code === '23503') {
       return res.status(409).json({ ok: false, mensaje: 'No se puede eliminar: este deudor tiene préstamos registrados' });
     }
